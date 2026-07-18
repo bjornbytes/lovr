@@ -13,14 +13,8 @@
 #include <limits.h>
 #include <string.h>
 #include <math.h>
-#ifdef _MSC_VER
-#include <intrin.h>
-#define CTZL _tzcnt_u64
-#else
-#define CTZL __builtin_ctzl
-#endif
 
-#define FOREACH_SOURCE(mask, s) for (uint64_t m = mask; s = m ? state.activeSources[CTZL(m)] : NULL, m; m ^= (m & -m))
+#define FOREACH_SOURCE(mask, s) for (uint64_t m = mask; s = m ? state.activeSources[lovrTrailingZeros64(m)] : NULL, m; m ^= (m & -m))
 #define AMBISONIC_ORDER(channels) ((channels / 6) + 1)
 #define OUTPUT_FORMAT SAMPLE_F32
 #define MAX_OCCLUSION_SAMPLES 64
@@ -664,7 +658,7 @@ bool lovrSourcePlay(Source* source) {
 
   if (source->slot == ~0u) {
     if (state.sourceMask == ~0ull) return false;
-    uint32_t slot = CTZL(~state.sourceMask);
+    uint32_t slot = lovrTrailingZeros64(~state.sourceMask);
     state.sourceMask |= 1ull << slot;
     state.activeSources[slot] = source;
     source->slot = slot;

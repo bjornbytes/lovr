@@ -52,6 +52,7 @@ local conf = {
     compressedfoveation = false,
     submitdepth = true,
     overlay = false,
+    window = true,
     controllerskeleton = 'controller',
     extensions = nil
   },
