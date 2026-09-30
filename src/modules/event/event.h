@@ -4,6 +4,7 @@
 
 #pragma once
 
+struct Scanner;
 struct Thread;
 union Variant;
 
@@ -21,6 +22,7 @@ typedef enum {
   EVENT_RECENTER,
   EVENT_RELOCATE,
   EVENT_MODELSCHANGED,
+  EVENT_SHOULDSCAN,
   EVENT_RESIZE,
   EVENT_KEYPRESSED,
   EVENT_KEYRELEASED,
@@ -109,6 +111,10 @@ typedef struct {
 } PermissionEvent;
 
 typedef struct {
+  struct Scanner* scanner;
+} ScanEvent;
+
+typedef struct {
   char name[32];
   union Variant* data;
   uint32_t count;
@@ -128,6 +134,7 @@ typedef union {
   FileEvent file;
   DropEvent drop;
   PermissionEvent permission;
+  ScanEvent scan;
   CustomEvent custom;
 } EventData;
 
