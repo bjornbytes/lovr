@@ -15,6 +15,8 @@
   <uses-permission android:name="com.oculus.permission.HAND_TRACKING"/>
   <uses-permission android:name="com.oculus.permission.TRACKED_KEYBOARD"/>
   <uses-permission android:name="com.oculus.permission.RENDER_MODEL"/>
+  <uses-permission android:name="com.oculus.permission.USE_ANCHOR_API"/>
+  <uses-permission android:name="com.oculus.permission.USE_SCENE"/>
 
   <!-- Android XR -->
   <uses-feature android:name="android.software.xr.api.openxr" android:version="0x00010000" android:required="true"/>
