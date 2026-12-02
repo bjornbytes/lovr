@@ -1760,6 +1760,21 @@ bool lovrGraphicsSubmit(Pass** passes, uint32_t count) {
 
   size_t stack = stackPush(&thread.stack);
 
+  // Wait for any texture/font uploads that are still pending
+  while (atomic_load(&state.textureUploads) > 0 || atomic_load(&state.glyphJobs) > 0) {
+    mtx_unlock(&state.lock);
+    job_spin();
+    mtx_lock(&state.lock);
+  }
+
+  char* error = atomic_exchange(&state.textureUploadError, NULL);
+
+  if (error) {
+    lovrSetError("Error uploading to texture: %s", error);
+    lovrFree(error);
+    goto fail;
+  }
+
   bool xrCanvas = false;
   uint32_t streamCount = 0;
   uint32_t maxStreams = count + 3;
@@ -2027,22 +2042,6 @@ bool lovrGraphicsSubmit(Pass** passes, uint32_t count) {
       recycleBlocks(allocator, allocator->current->next);
       allocator->current->next = NULL;
     }
-  }
-
-  while (atomic_load(&state.textureUploads) > 0) {
-    job_spin();
-  }
-
-  char* error = atomic_exchange(&state.textureUploadError, NULL);
-
-  if (error) {
-    lovrSetError("Error uploading to texture: %s", error);
-    lovrFree(error);
-    goto fail;
-  }
-
-  while (atomic_load(&state.glyphJobs) > 0) {
-    job_spin();
   }
 
   lovrAssertGoto(fail, gpu_submit(streams, streamCount, state.tick++), "Failed to submit GPU command buffers: %s", gpu_get_error());
