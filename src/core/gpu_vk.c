@@ -1707,7 +1707,7 @@ void gpu_bundle_write(gpu_bundle** bundles, gpu_bundle_info* infos, uint32_t cou
 
 // Pipeline
 
-bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info, bool* slow) {
+bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_program_info* program, gpu_pipeline_info* info, bool* slow) {
   static const VkPrimitiveTopology topologies[] = {
     [GPU_DRAW_POINTS] = VK_PRIMITIVE_TOPOLOGY_POINT_LIST,
     [GPU_DRAW_LINES] = VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
@@ -1885,43 +1885,43 @@ bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info,
   gpu_flag_value* constants = stackConstants;
   VkSpecializationMapEntry* entries = stackEntries;
 
-  if (info->flagCount > COUNTOF(stackConstants)) {
-    constants = state.config.fnAlloc(info->flagCount * sizeof(gpu_flag_value));
+  if (program->flagCount > COUNTOF(stackConstants)) {
+    constants = state.config.fnAlloc(program->flagCount * sizeof(gpu_flag_value));
     ASSERT(constants, "Out of memory") return false;
-    entries = state.config.fnAlloc(info->flagCount * sizeof(VkSpecializationMapEntry));
+    entries = state.config.fnAlloc(program->flagCount * sizeof(VkSpecializationMapEntry));
     ASSERT(entries, "Out of memory") return state.config.fnFree(constants), false;
   }
 
-  for (uint32_t i = 0; i < info->flagCount; i++) {
-    constants[i] = info->flags[i].value;
+  for (uint32_t i = 0; i < program->flagCount; i++) {
+    constants[i] = program->flags[i].value;
     entries[i] = (VkSpecializationMapEntry) {
-      .constantID = info->flags[i].id,
+      .constantID = program->flags[i].id,
       .offset = i * sizeof(uint32_t),
       .size = sizeof(uint32_t)
     };
   }
 
   VkSpecializationInfo specialization = {
-    .mapEntryCount = info->flagCount,
+    .mapEntryCount = program->flagCount,
     .pMapEntries = entries,
-    .dataSize = info->flagCount * sizeof(gpu_flag_value),
+    .dataSize = program->flagCount * sizeof(gpu_flag_value),
     .pData = (const void*) constants
   };
 
-  uint32_t stageCount = info->shader->handles[1] ? 2 : 1;
+  uint32_t stageCount = program->shader->handles[1] ? 2 : 1;
 
   VkPipelineShaderStageCreateInfo shaders[2] = {
     {
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
       .stage = VK_SHADER_STAGE_VERTEX_BIT,
-      .module = info->shader->handles[0],
+      .module = program->shader->handles[0],
       .pName = "main",
       .pSpecializationInfo = &specialization
     },
     {
       .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
       .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-      .module = info->shader->handles[1],
+      .module = program->shader->handles[1],
       .pName = "main",
       .pSpecializationInfo = &specialization
     }
@@ -1956,7 +1956,7 @@ bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info,
     .pDepthStencilState = &depthStencil,
     .pColorBlendState = &colorBlend,
     .pDynamicState = &dynamicState,
-    .layout = info->shader->pipelineLayout
+    .layout = program->shader->pipelineLayout
   };
 
   if (state.extensions.pipelineCacheControl && slow) {
@@ -2073,39 +2073,39 @@ bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info,
   }
 }
 
-bool gpu_pipeline_init_compute(gpu_pipeline* pipeline, gpu_compute_pipeline_info* info) {
+bool gpu_pipeline_init_compute(gpu_pipeline* pipeline, gpu_program_info* program, const char* label) {
   gpu_flag_value stackConstants[32];
   VkSpecializationMapEntry stackEntries[32];
   gpu_flag_value* constants = stackConstants;
   VkSpecializationMapEntry* entries = stackEntries;
 
-  if (info->flagCount > COUNTOF(stackConstants)) {
-    constants = state.config.fnAlloc(info->flagCount * sizeof(gpu_flag_value));
+  if (program->flagCount > COUNTOF(stackConstants)) {
+    constants = state.config.fnAlloc(program->flagCount * sizeof(gpu_flag_value));
     ASSERT(constants, "Out of memory") return false;
-    entries = state.config.fnAlloc(info->flagCount * sizeof(VkSpecializationMapEntry));
+    entries = state.config.fnAlloc(program->flagCount * sizeof(VkSpecializationMapEntry));
     ASSERT(entries, "Out of memory") return state.config.fnFree(constants), false;
   }
 
-  for (uint32_t i = 0; i < info->flagCount; i++) {
-    constants[i] = info->flags[i].value;
+  for (uint32_t i = 0; i < program->flagCount; i++) {
+    constants[i] = program->flags[i].value;
     entries[i] = (VkSpecializationMapEntry) {
-      .constantID = info->flags[i].id,
+      .constantID = program->flags[i].id,
       .offset = i * sizeof(uint32_t),
       .size = sizeof(uint32_t)
     };
   }
 
   VkSpecializationInfo specialization = {
-    .mapEntryCount = info->flagCount,
+    .mapEntryCount = program->flagCount,
     .pMapEntries = entries,
-    .dataSize = info->flagCount * sizeof(uint32_t),
+    .dataSize = program->flagCount * sizeof(uint32_t),
     .pData = (const void*) constants
   };
 
   VkPipelineShaderStageCreateInfo shader = {
     .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
     .stage = VK_SHADER_STAGE_COMPUTE_BIT,
-    .module = info->shader->handles[0],
+    .module = program->shader->handles[0],
     .pName = "main",
     .pSpecializationInfo = &specialization
   };
@@ -2113,7 +2113,7 @@ bool gpu_pipeline_init_compute(gpu_pipeline* pipeline, gpu_compute_pipeline_info
   VkComputePipelineCreateInfo pipelineInfo = {
     .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
     .stage = shader,
-    .layout = info->shader->pipelineLayout
+    .layout = program->shader->pipelineLayout
   };
 
   VK(vkCreateComputePipelines(state.device, state.pipelineCache, 1, &pipelineInfo, NULL, &pipeline->handle), "vkCreateComputePipelines") {
@@ -2122,7 +2122,7 @@ bool gpu_pipeline_init_compute(gpu_pipeline* pipeline, gpu_compute_pipeline_info
     return false;
   }
 
-  nickname(pipeline->handle, VK_OBJECT_TYPE_PIPELINE, info->label);
+  nickname(pipeline->handle, VK_OBJECT_TYPE_PIPELINE, label);
   if (constants != stackConstants) state.config.fnFree(constants);
   if (entries != stackEntries) state.config.fnFree(entries);
   return true;

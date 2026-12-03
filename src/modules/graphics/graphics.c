@@ -179,6 +179,11 @@ struct Shader {
   char* names;
 };
 
+enum {
+  MATERIAL_ALPHA_CUTOFF = (1 << 0),
+  MATERIAL_NORMAL_MAP = (1 << 1)
+};
+
 typedef struct {
   uint32_t next;
   uint32_t tick;
@@ -214,7 +219,8 @@ static_assert(offsetof(MaterialData, alphaCutoff) == offsetof(ModelMaterial, alp
 
 struct Material {
   atomic_uint ref;
-  uint32_t index;
+  uint16_t index;
+  uint16_t flags;
   MaterialBlock* block;
   uint32_t bufferTick;
   uint32_t bundleTick;
@@ -553,6 +559,7 @@ typedef struct PipelineJob {
   struct PipelineJob* next;
   Shader* shader;
   uint64_t hash;
+  gpu_program_info program;
   gpu_pipeline_info* info;
   uint64_t pipeline;
   char* error;
@@ -1179,7 +1186,7 @@ static bool recordComputePass(Pass* pass, gpu_stream* stream, gpu_timestamp_writ
 
 static void compilePipeline(void* arg) {
   PipelineJob* job = arg;
-  if (!gpu_pipeline_init_graphics((gpu_pipeline*) &job->pipeline, job->info, NULL)) {
+  if (!gpu_pipeline_init_graphics((gpu_pipeline*) &job->pipeline, &job->program, job->info, NULL)) {
     const char* error = gpu_get_error();
     job->error = lovrStrdup(error);
   }
@@ -1221,13 +1228,13 @@ static bool recordRenderPass(Pass* pass, gpu_stream* stream, gpu_timestamp_write
 
   for (uint32_t i = 0; i < pass->drawCount; i++, previous = draw, draw++) {
     // If the draw uses the same pipeline as the previous draw, use that
-    if (previous && draw->pipelineInfo == previous->pipelineInfo) {
+    if (previous && draw->shader == previous->shader && draw->pipelineInfo == previous->pipelineInfo && draw->material->flags == previous->material->flags) {
       draw->pipeline = previous->pipeline;
       continue;
     }
 
     // Otherwise, look up the pipeline in the shader's lookup table
-    uint64_t hash = hash64(draw->pipelineInfo, sizeof(gpu_pipeline_info));
+    uint64_t hash = hash64(draw->pipelineInfo, sizeof(gpu_pipeline_info)) ^ draw->material->flags;
     uint64_t* value = map_getp(&draw->shader->pipelines, hash);
 
     if (value) {
@@ -1249,20 +1256,31 @@ static bool recordRenderPass(Pass* pass, gpu_stream* stream, gpu_timestamp_write
       job->info = draw->pipelineInfo;
       job->error = NULL;
 
+      gpu_shader_flag materialFlags[] = {
+        { .id = 1006, .value.b32 = draw->material->flags & MATERIAL_ALPHA_CUTOFF },
+        { .id = 1008, .value.b32 = draw->material->flags & MATERIAL_NORMAL_MAP }
+      };
+
+      job->program.shader = draw->shader->gpu;
+      job->program.flagCount = draw->shader->overrideCount + COUNTOF(materialFlags);
+      job->program.flags = allocate(&thread.stack, job->program.flagCount * sizeof(gpu_shader_flag));
+      memcpy(job->program.flags, draw->shader->flags, draw->shader->overrideCount * sizeof(gpu_shader_flag));
+      memcpy(job->program.flags + draw->shader->overrideCount, materialFlags, COUNTOF(materialFlags) * sizeof(gpu_shader_flag));
+
+#ifdef LOVR_DISABLE_THREAD
+      compilePipeline(job);
+#else
       bool slow;
-      if (!gpu_pipeline_init_graphics((gpu_pipeline*) &job->pipeline, job->info, &slow)) {
+      if (!gpu_pipeline_init_graphics((gpu_pipeline*) &job->pipeline, &job->program, job->info, &slow)) {
         lovrSetError("Failed to create GPU pipeline: %s", gpu_get_error());
         goto fail;
       }
 
-#ifdef LOVR_DISABLE_THREAD
-      if (slow) {
-#else
       // The pipeline is going to be slow to compile, try to offload it to a worker thread
       if (slow && !job_start(compilePipeline, job, &pipelineCounter)) {
-#endif
         compilePipeline(job);
       }
+#endif
 
       job->next = pass->pipelineJobs;
       pass->pipelineJobs = job;
@@ -3442,14 +3460,19 @@ static bool lovrShaderInit(Shader* shader) {
   }
 
   if (shader->info.type == SHADER_COMPUTE) {
-    gpu_compute_pipeline_info pipelineInfo = {
+    gpu_program_info program = {
       .shader = shader->gpu,
       .flags = shader->flags,
       .flagCount = shader->overrideCount
     };
 
     shader->computePipeline = lovrMalloc(gpu_sizeof_pipeline());
-    lovrAssert(gpu_pipeline_init_compute(shader->computePipeline, &pipelineInfo), "Failed to create compute shader pipeline: %s", gpu_get_error());
+    if (!gpu_pipeline_init_compute(shader->computePipeline, &program, NULL)) {
+      lovrSetError("Failed to create compute shader pipeline: %s", gpu_get_error());
+      lovrFree(shader->computePipeline);
+      return false;
+    }
+
     atomic_fetch_add(&state.pipelineCount, 1);
   } else {
     map_init(&shader->pipelines, 4);
@@ -4203,7 +4226,7 @@ static bool lovrMaterialAllocate(Material* material) {
   }
 
   material->block = block;
-  material->index = block->head;
+  material->index = (uint16_t) block->head;
   material->bundle = (gpu_bundle*) ((char*) block->bundles + block->head * gpu_sizeof_bundle());
   material->bundleTick = state.tick;
 
@@ -4240,7 +4263,7 @@ static void lovrMaterialRecycle(Material* material) {
   else block->nodes[block->tail].next = material->index;
   block->tail = material->index;
   material->block = NULL;
-  material->index = ~0u;
+  material->index = 0xffff;
   material->bundle = NULL;
   mtx_unlock(&state.lock);
 }
@@ -4435,6 +4458,11 @@ float lovrMaterialGetAlphaCutoff(Material* material) {
 }
 
 bool lovrMaterialSetAlphaCutoff(Material* material, float alphaCutoff) {
+  if (alphaCutoff > 0.f) {
+    material->flags |= MATERIAL_ALPHA_CUTOFF;
+  } else {
+    material->flags &= ~MATERIAL_ALPHA_CUTOFF;
+  }
   material->data.alphaCutoff = alphaCutoff;
   return lovrMaterialUpload(material, offsetof(MaterialData, alphaCutoff), sizeof(material->data.alphaCutoff));
 }
@@ -4488,6 +4516,14 @@ bool lovrMaterialSetTexture(Material* material, MaterialTexture type, Texture* t
   }
 
   gpu_bundle_write(&material->bundle, &bundleInfo, 1);
+
+  if (type == TEXTURE_NORMAL) {
+    if (texture) {
+      material->flags |= MATERIAL_NORMAL_MAP;
+    } else {
+      material->flags &= ~MATERIAL_NORMAL_MAP;
+    }
+  }
 
   return true;
 }
@@ -5554,6 +5590,8 @@ Model* lovrModelCreate(const ModelInfo* info) {
       memcpy(&material->data, properties, sizeof(MaterialData));
       material->data.doubleSided = properties->doubleSided;
       lovrMaterialUpload(material, 0, sizeof(MaterialData));
+
+      material->flags |= properties->alphaCutoff > 0.f ? MATERIAL_ALPHA_CUTOFF : 0;
 
       uint32_t textures[] = {
         [TEXTURE_COLOR] = properties->texture,
@@ -7677,9 +7715,6 @@ void lovrPassSetShader(Pass* pass, Shader* shader) {
       pass->pipeline->lastVertexBuffer = NULL;
     }
 
-    pass->pipeline->info.shader = shader->gpu;
-    pass->pipeline->info.flags = shader->flags;
-    pass->pipeline->info.flagCount = shader->overrideCount;
     lovrRetain(shader);
   }
 
@@ -7942,13 +7977,6 @@ static void lovrPassResolvePipeline(Pass* pass, DrawInfo* info, Draw* draw, Draw
 
   if (pipeline->info.drawMode != (gpu_draw_mode) info->mode) {
     pipeline->info.drawMode = (gpu_draw_mode) info->mode;
-    pipeline->dirty = true;
-  }
-
-  if (!pipeline->shader && pipeline->info.shader != shader->gpu) {
-    pipeline->info.shader = shader->gpu;
-    pipeline->info.flags = NULL;
-    pipeline->info.flagCount = 0;
     pipeline->dirty = true;
   }
 

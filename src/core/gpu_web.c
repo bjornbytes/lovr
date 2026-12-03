@@ -639,7 +639,7 @@ void gpu_bundle_write(gpu_bundle** bundles, gpu_bundle_info* infos, uint32_t cou
 
 // Pipeline
 
-bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info, bool* slow) {
+bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_program_info* program, gpu_pipeline_info* info, bool* slow) {
   static const WGPU_PRIMITIVE_TOPOLOGY topologies[] = {
     [GPU_DRAW_POINTS] = WGPU_PRIMITIVE_TOPOLOGY_POINT_LIST,
     [GPU_DRAW_LINES] = WGPU_PRIMITIVE_TOPOLOGY_LINE_LIST,
@@ -744,9 +744,9 @@ bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info,
   };
 
   char buffer[1024];
-  WGpuPipelineConstant* constants = convertShaderFlags(info->flags, info->flagCount, buffer, sizeof(buffer));
+  WGpuPipelineConstant* constants = convertShaderFlags(program->flags, program->flagCount, buffer, sizeof(buffer));
 
-  if (info->flagCount > 0 && !constants) {
+  if (program->flagCount > 0 && !constants) {
     return setError("Too many shader flags");
   }
 
@@ -775,9 +775,9 @@ bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info,
   }
 
   WGpuVertexState vertex = {
-    .module = info->shader->handles[0],
+    .module = program->shader->handles[0],
     .entryPoint = "main",
-    .numConstants = (int) info->flagCount,
+    .numConstants = (int) program->flagCount,
     .constants = constants,
     .numBuffers = info->vertex.bufferCount,
     .buffers = vertexBuffers
@@ -840,16 +840,16 @@ bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info,
   }
 
   WGpuFragmentState fragment = {
-    .module = info->shader->handles[1],
+    .module = program->shader->handles[1],
     .entryPoint = "main",
-    .numConstants = (int) info->flagCount,
+    .numConstants = (int) program->flagCount,
     .constants = constants,
     .numTargets = info->attachmentCount,
     .targets = targets
   };
 
   WGpuRenderPipelineDescriptor pipelineInfo = {
-    .layout = info->shader->pipelineLayout,
+    .layout = program->shader->pipelineLayout,
     .vertex = vertex,
     .primitive = primitive,
     .depthStencil = depth,
@@ -875,19 +875,19 @@ bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info,
   return true;
 }
 
-bool gpu_pipeline_init_compute(gpu_pipeline* pipeline, gpu_compute_pipeline_info* info) {
-  WGpuShaderModule shader = info->shader->handles[0];
+bool gpu_pipeline_init_compute(gpu_pipeline* pipeline, gpu_program_info* program, const char* label) {
+  WGpuShaderModule shader = program->shader->handles[0];
   const char* entry = "main";
-  WGpuPipelineLayout layout = info->shader->pipelineLayout;
+  WGpuPipelineLayout layout = program->shader->pipelineLayout;
 
   char buffer[1024];
-  WGpuPipelineConstant* constants = convertShaderFlags(info->flags, info->flagCount, buffer, sizeof(buffer));
+  WGpuPipelineConstant* constants = convertShaderFlags(program->flags, program->flagCount, buffer, sizeof(buffer));
 
-  if (info->flagCount > 0 && !constants) {
+  if (program->flagCount > 0 && !constants) {
     return setError("Too many shader flags");
   }
 
-  pipeline->handle = wgpu_device_create_compute_pipeline(state.device, shader, entry, layout, constants, (int) info->flagCount);
+  pipeline->handle = wgpu_device_create_compute_pipeline(state.device, shader, entry, layout, constants, (int) program->flagCount);
 
   free(constants);
 

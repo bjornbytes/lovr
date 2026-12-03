@@ -607,6 +607,9 @@ typedef struct {
   gpu_shader* shader;
   gpu_shader_flag* flags;
   uint32_t flagCount;
+} gpu_program_info;
+
+typedef struct {
   gpu_draw_mode drawMode;
   gpu_vertex_format vertex;
   gpu_rasterizer_state rasterizer;
@@ -620,15 +623,8 @@ typedef struct {
   const char* label;
 } gpu_pipeline_info;
 
-typedef struct {
-  gpu_shader* shader;
-  gpu_shader_flag* flags;
-  uint32_t flagCount;
-  const char* label;
-} gpu_compute_pipeline_info;
-
-bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_pipeline_info* info, bool* slow);
-bool gpu_pipeline_init_compute(gpu_pipeline* pipeline, gpu_compute_pipeline_info* info);
+bool gpu_pipeline_init_graphics(gpu_pipeline* pipeline, gpu_program_info* program, gpu_pipeline_info* info, bool* slow);
+bool gpu_pipeline_init_compute(gpu_pipeline* pipeline, gpu_program_info* program, const char* label);
 void gpu_pipeline_destroy(gpu_pipeline* pipeline);
 void gpu_pipeline_get_cache(void* data, size_t* size);
 

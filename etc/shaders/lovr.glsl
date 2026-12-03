@@ -1,14 +1,16 @@
 // Flags
 #ifndef GL_COMPUTE_SHADER
+layout(constant_id = 1006) const bool flag_alphaCutoff = false;
+layout(constant_id = 1008) const bool flag_normalMap = false;
+layout(constant_id = 1009) const bool flag_vertexTangents = true;
+
+// Deprecated
 layout(constant_id = 1000) const float flag_pointSize = 1.f;
 layout(constant_id = 1002) const bool flag_passColor = true;
 layout(constant_id = 1003) const bool flag_materialColor = true;
 layout(constant_id = 1004) const bool flag_vertexColors = true;
 layout(constant_id = 1005) const bool flag_uvTransform = true;
-layout(constant_id = 1006) const bool flag_alphaCutoff = false;
-layout(constant_id = 1007) const bool flag_glow = false;
-layout(constant_id = 1008) const bool flag_normalMap = false;
-layout(constant_id = 1009) const bool flag_vertexTangents = true;
+layout(constant_id = 1007) const bool flag_glow = true;
 layout(constant_id = 1010) const bool flag_colorTexture = true;
 layout(constant_id = 1011) const bool flag_glowTexture = true;
 layout(constant_id = 1012) const bool flag_metalnessTexture = true;

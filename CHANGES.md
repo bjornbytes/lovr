@@ -60,6 +60,7 @@ dev
 - Change `t.headset.mask` to be `false` by default.
 - Change `lovr.filesystem` methods to work with absolute paths (instead of treating them as virtual paths).
 - Change `lovr.filesystem.getSource` to always return an absolute path.
+- Change `glow`, `alphaCutoff`, and `normalMap` shader flags to be enabled automatically as needed.
 
 ### Fix
 
@@ -71,6 +72,7 @@ dev
 - Deprecate `lovr.headset.getTime` (use `lovr.timer.getDisplayTime`).
 - Deprecate `lovr.headset.getDeltaTime` (use `lovr.timer.getDelta`).
 - Deprecate `gpuTime` and `submitTime` fields of `Pass:getStats` (use `lovr.graphics.getTiming`).
+- Deprecate builtin shader flags except for `alphaCutoff`, `normalMap`, and `vertexTangents`.
 
 ### Remove
 
