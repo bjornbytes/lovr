@@ -1393,6 +1393,7 @@ bool lovrHeadsetPollEvents(void) {
 
           case XR_SESSION_STATE_EXITING:
           case XR_SESSION_STATE_LOSS_PENDING:
+            lovrHeadsetStop();
             lovrEventPush((Event) {
               .type = EVENT_QUIT,
               .data.quit.status = event->state == XR_SESSION_STATE_LOSS_PENDING,
