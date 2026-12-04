@@ -394,6 +394,7 @@ bool lovrHeadsetInit(HeadsetConfig* config) {
 
 void lovrHeadsetDestroy(void) {
   if (!lovrModuleRelease(&ref)) return;
+  lovrHeadsetStop();
   disconnect();
   lovrFree(state.config.extensions);
   Simulator simulator = state.simulator; // Keep simulator state between restarts, for convenience
@@ -1391,7 +1392,11 @@ bool lovrHeadsetPollEvents(void) {
 
           case XR_SESSION_STATE_EXITING:
           case XR_SESSION_STATE_LOSS_PENDING:
-            lovrEventPush((Event) { .type = EVENT_QUIT, .data.quit.exitCode = 0 });
+            lovrEventPush((Event) {
+              .type = EVENT_QUIT,
+              .data.quit.status = event->state == XR_SESSION_STATE_LOSS_PENDING,
+              .data.quit.display = DISPLAY_HEADSET
+            });
             break;
 
           default: break;
@@ -3710,7 +3715,6 @@ static bool lovrSwapchainRelease(Swapchain* swapchain) {
 }
 
 static void disconnect(void) {
-  lovrHeadsetStop();
   if (state.actionSet) xrDestroyActionSet(state.actionSet);
   if (state.messenger) xrDestroyDebugUtilsMessengerEXT(state.messenger);
   if (state.instance) xrDestroyInstance(state.instance);

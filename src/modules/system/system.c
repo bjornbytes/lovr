@@ -107,10 +107,7 @@ static void onFileDrop(const char* path) {
 }
 
 static void onQuit(void) {
-  lovrEventPush((Event) {
-    .type = EVENT_QUIT,
-    .data.quit.exitCode = 0
-  });
+  lovrEventPush((Event) { .type = EVENT_QUIT, .data.quit.display = DISPLAY_WINDOW });
 }
 
 static void onVisible(bool visible) {

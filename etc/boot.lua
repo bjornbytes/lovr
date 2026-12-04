@@ -196,7 +196,7 @@ function lovr.run()
     if lovr.event then
       for name, a, b, c, d in lovr.event.poll() do
         if name == 'restart' then return 'restart', lovr.restart and lovr.restart()
-        elseif name == 'quit' and (not lovr.quit or not lovr.quit(a)) then return a or 0
+        elseif name == 'quit' and (not lovr.quit or not lovr.quit(a, b)) then return a or 0
         elseif name ~= 'quit' and lovr.handlers[name] then lovr.handlers[name](a, b, c, d) end
       end
     end

@@ -52,8 +52,9 @@ static int nextEvent(lua_State* L) {
 
   switch (event.type) {
     case EVENT_QUIT:
-      lua_pushnumber(L, event.data.quit.exitCode);
-      return 2;
+      lua_pushinteger(L, event.data.quit.status);
+      luax_pushenum(L, DisplayType, event.data.quit.display);
+      return 3;
 
     case EVENT_VISIBLE:
       lua_pushboolean(L, event.data.visible.visible);
@@ -185,9 +186,9 @@ static int l_lovrEventPush(lua_State* L) {
 }
 
 static int l_lovrEventQuit(lua_State* L) {
-  int exitCode = luaL_optinteger(L, 1, 0);
-  Event event = { .type = EVENT_QUIT, .data.quit.exitCode = exitCode };
-  lovrEventPush(event);
+  int status = luaL_optinteger(L, 1, 0);
+  DisplayType display = luax_checkenum(L, 2, DisplayType, "window");
+  lovrEventPush((Event) { .type = EVENT_QUIT, .data.quit = { status, display } });
   return 0;
 }
 

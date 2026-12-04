@@ -61,6 +61,7 @@ dev
 - Change `lovr.filesystem` methods to work with absolute paths (instead of treating them as virtual paths).
 - Change `lovr.filesystem.getSource` to always return an absolute path.
 - Change `glow`, `alphaCutoff`, and `normalMap` shader flags to be enabled automatically as needed.
+- Change `lovr.quit` and `lovr.event.quit` to take a `DisplayType`.
 
 ### Fix
 
