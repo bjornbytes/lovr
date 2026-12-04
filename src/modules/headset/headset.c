@@ -1319,6 +1319,7 @@ void lovrHeadsetStop(void) {
   }
   lovrFree(state.modelKeys);
   lovrFree(state.models);
+  state.modelCount = 0;
   state.modelKeys = NULL;
   state.models = NULL;
 
