@@ -3345,7 +3345,7 @@ bool lovrGraphicsCompileShader(ShaderSource* stages, ShaderSource* outputs, uint
     return true;
   }
 
-  if (!glslang_program_link(program, 0)) {
+  if (!glslang_program_link(program, GLSLANG_MSG_VALIDATE_CROSS_STAGE_IO_BIT)) {
     lovrSetError("Could not link shader:\n%s", glslang_program_get_info_log(program));
     goto fail;
   }
