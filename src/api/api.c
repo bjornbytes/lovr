@@ -202,8 +202,9 @@ void* _luax_checktype(lua_State* L, int index, int type) {
 
 int luax_typeerror(lua_State* L, int index, const char* expected) {
   const char* name;
-  if (luaL_getmetafield(L, index, "__name") == LUA_TSTRING) {
-    name = lua_tostring(L, -1);
+  if (lua_type(L, index) == LUA_TUSERDATA) {
+    Object* object = lua_touserdata(L, index);
+    name = lovrTypeInfo[object->type].name;
   } else if (lua_type(L, index) == LUA_TLIGHTUSERDATA) {
     name = "light userdata";
   } else {
