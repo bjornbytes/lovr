@@ -3611,7 +3611,8 @@ Shader* lovrShaderCreate(const ShaderInfo* info) {
 
     spv[i].features = allocate(&thread.stack, spv[i].featureCount * sizeof(uint32_t));
     spv[i].specConstants = allocate(&thread.stack, spv[i].specConstantCount * sizeof(spv_spec_constant));
-    spv[i].attributes = allocate(&thread.stack, spv[i].attributeCount * sizeof(spv_attribute));
+    spv[i].inputs = allocate(&thread.stack, spv[i].inputCount * sizeof(spv_attribute));
+    spv[i].outputs = allocate(&thread.stack, spv[i].outputCount * sizeof(spv_attribute));
     spv[i].resources = allocate(&thread.stack, spv[i].resourceCount * sizeof(spv_resource));
     spv[i].fields = allocate(&thread.stack, spv[i].fieldCount * sizeof(spv_field));
     if (spv[i].fields) memset(spv[i].fields, 0, spv[i].fieldCount * sizeof(spv_field));
@@ -3652,13 +3653,26 @@ Shader* lovrShaderCreate(const ShaderInfo* info) {
   }
 
   // Vertex attributes
-  if (info->type == SHADER_GRAPHICS && spv[0].attributeCount > 0) {
-    shader->attributeCount = spv[0].attributeCount;
+  if (info->type == SHADER_GRAPHICS && spv[0].inputCount > 0) {
+    shader->attributeCount = spv[0].inputCount;
     shader->attributes = lovrMalloc(shader->attributeCount * sizeof(ShaderAttribute));
     for (uint32_t i = 0; i < shader->attributeCount; i++) {
-      shader->attributes[i].location = spv[0].attributes[i].location;
-      shader->attributes[i].hash = (uint32_t) hash64(spv[0].attributes[i].name, strlen(spv[0].attributes[i].name));
+      shader->attributes[i].location = *spv[0].inputs[i].location;
+      shader->attributes[i].hash = (uint32_t) hash64(spv[0].inputs[i].name, strlen(spv[0].inputs[i].name));
       shader->hasCustomAttributes |= shader->attributes[i].location < 10;
+    }
+  }
+
+  // Remap cross-stage variable locations
+  if (info->type == SHADER_GRAPHICS) {
+    for (uint32_t i = 0; i < spv[0].outputCount; i++) {
+      uint64_t hash = hash64(spv[0].outputs[i].name, strlen(spv[0].outputs[i].name));
+      for (uint32_t j = 0; j < spv[1].inputCount; j++) {
+        if (hash64(spv[1].inputs[j].name, strlen(spv[1].inputs[j].name)) == hash) {
+          *(uint32_t*) spv[1].inputs[j].location = *spv[0].outputs[i].location;
+          break;
+        }
+      }
     }
   }
 

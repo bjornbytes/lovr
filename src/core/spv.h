@@ -64,7 +64,7 @@ typedef struct spv_field {
 
 typedef struct {
   const char* name;
-  uint32_t location;
+  const uint32_t* location;
 } spv_attribute;
 
 typedef enum {
@@ -136,13 +136,15 @@ typedef struct {
   uint32_t workgroupSize[3];
   uint32_t featureCount;
   uint32_t specConstantCount;
-  uint32_t attributeCount;
+  uint32_t inputCount;
+  uint32_t outputCount;
   uint32_t resourceCount;
   uint32_t fieldCount;
   uint32_t* features;
   spv_spec_constant* specConstants;
   spv_field* pushConstants;
-  spv_attribute* attributes;
+  spv_attribute* inputs;
+  spv_attribute* outputs;
   spv_resource* resources;
   spv_field* fields;
 } spv_info;

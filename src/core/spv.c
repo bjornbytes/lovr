@@ -93,7 +93,8 @@ spv_result spv_parse(const void* source, size_t size, spv_info* info) {
 
   info->featureCount = 0;
   info->specConstantCount = 0;
-  info->attributeCount = 0;
+  info->inputCount = 0;
+  info->outputCount = 0;
   info->resourceCount = 0;
   info->fieldCount = 0;
 
@@ -227,7 +228,7 @@ static spv_result spv_parse_decoration(spv_context* spv, const uint32_t* op, spv
     case 6: spv->cache[id].type.arrayStride = op[3]; break; // ArrayStride (overrides name)
     case 24: spv->nonwritable[id / 64] |= (1ull << (id % 64)); break; // NonWritable
     case 25: spv->nonreadable[id / 64] |= (1ull << (id % 64)); break; // NonReadable
-    case 30: spv->cache[id].attribute.location = op[3]; break; // Location
+    case 30: spv->cache[id].attribute.location = op - spv->words; break; // Location
     case 33:
     case 34:
      if (spv->cache[id].variable.decoration == 0xffff) {
@@ -323,19 +324,29 @@ static spv_result spv_parse_variable(spv_context* spv, const uint32_t* op, spv_i
   uint32_t storageClass = op[3];
 
   if (storageClass == 1) { // Input
-    if (spv->cache[variableId].attribute.location == 0xffff) {
-      return SPV_OK; // Not all input variables are attributes
+    if (spv->cache[variableId].attribute.location != 0xffff) {
+      if (info->inputs) {
+        spv_attribute* attribute = &info->inputs[info->inputCount++];
+        attribute->location = spv->words + spv->cache[variableId].attribute.location + 3;
+        attribute->name = (char*) (spv->words + spv->cache[variableId].attribute.name);
+      } else {
+        info->inputCount++;
+      }
     }
+    return SPV_OK;
+  }
 
-    if (info->attributes) {
-      spv_attribute* attribute = &info->attributes[info->attributeCount++];
-      attribute->location = spv->cache[variableId].attribute.location;
-      attribute->name = (char*) (spv->words + spv->cache[variableId].attribute.name);
-      return SPV_OK;
-    } else {
-      info->attributeCount++;
-      return SPV_OK;
+  if (storageClass == 3) { // Output
+    if (spv->cache[variableId].attribute.location != 0xffff) {
+      if (info->outputs) {
+        spv_attribute* attribute = &info->outputs[info->outputCount++];
+        attribute->location = spv->words + spv->cache[variableId].attribute.location + 3;
+        attribute->name = (char*) (spv->words + spv->cache[variableId].attribute.name);
+      } else {
+        info->outputCount++;
+      }
     }
+    return SPV_OK;
   }
 
   // Unwrap the pointer
