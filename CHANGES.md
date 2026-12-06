@@ -63,6 +63,7 @@ dev
 - Change `lovr.filesystem.getSource` to always return an absolute path.
 - Change `glow`, `alphaCutoff`, and `normalMap` shader flags to be enabled automatically as needed.
 - Change `lovr.quit` and `lovr.event.quit` to take a `DisplayType`.
+- Change `lovr.math.gammaToLinear` and `lovr.math.linearToGamma` to also take vectors.
 
 ### Fix
 

@@ -124,68 +124,63 @@ static int l_lovrMathSetRandomSeed(lua_State* L) {
   return l_lovrRandomGeneratorSetSeed(L);
 }
 
-static int l_lovrMathGammaToLinear(lua_State* L) {
+static int getGammaArgs(lua_State* L, float color[4]) {
   if (lua_istable(L, 1)) {
-    for (int i = 0; i < 3; i++) {
-      lua_rawgeti(L, 1, i + 1);
-      float component = luax_checkfloat(L, -1);
-      lua_pop(L, 1);
-      lua_pushnumber(L, lovrMathGammaToLinear(component));
+    if (luax_len(L, 1) > 0) {
+      lua_rawgeti(L, 1, 1);
+      lua_rawgeti(L, 1, 2);
+      lua_rawgeti(L, 1, 3);
+      lua_rawgeti(L, 1, 4);
+    } else {
+      lua_getfield(L, 1, "x");
+      lua_getfield(L, 1, "y");
+      lua_getfield(L, 1, "z");
+      lua_getfield(L, 1, "w");
     }
 
-    if (luax_len(L, 1) > 3) {
-      lua_rawgeti(L, 1, 4);
+    color[0] = luax_tofloat(L, -4);
+    color[1] = luax_tofloat(L, -3);
+    color[2] = luax_tofloat(L, -2);
+
+    if (lua_isnil(L, -1)) {
+      return 3;
+    } else {
+      color[3] = luax_tofloat(L, -1);
       return 4;
     }
-
+#ifdef LOVR_USE_LUAU
+  } else if (lua_isvector(L, 1)) {
+    memcpy(color, lua_tovector(L, 1), 3 * sizeof(float));
     return 3;
+#endif
   } else {
     int top = lua_gettop(L);
-    int n = CLAMP(top, 1, 3);
+    int n = CLAMP(top, 1, 4);
 
     for (int i = 0; i < n; i++) {
-      lua_pushnumber(L, lovrMathGammaToLinear(luax_checkfloat(L, i + 1)));
-    }
-
-    if (top > 3) {
-      lua_pushvalue(L, 4);
-      return 4;
+      color[i] = luax_checkfloat(L, i + 1);
     }
 
     return n;
   }
 }
 
-static int l_lovrMathLinearToGamma(lua_State* L) {
-  if (lua_istable(L, 1)) {
-    for (int i = 0; i < 3; i++) {
-      lua_rawgeti(L, 1, i + 1);
-      float component = luax_checkfloat(L, -1);
-      lua_pop(L, 1);
-      lua_pushnumber(L, lovrMathLinearToGamma(component));
-    }
-
-    if (luax_len(L, 1) > 3) {
-      lua_rawgeti(L, 1, 4);
-      return 4;
-    }
-
-    return 3;
-  } else {
-    int top = lua_gettop(L);
-    int n = CLAMP(top, 1, 3);
-
-    for (int i = 0; i < n; i++) {
-      lua_pushnumber(L, lovrMathLinearToGamma(luax_checkfloat(L, i + 1)));
-    }
-
-    if (top > 3) {
-      lua_pushvalue(L, 4);
-      return 4;
-    }
-
-    return n;
+static int l_lovrMathGammaToLinear(lua_State* L) {
+  float color[4];
+  int n = getGammaArgs(L, color);
+  for (int i = 0; i < n; i++) {
+    lua_pushnumber(L, i >= 3 ? color[i] : lovrMathGammaToLinear(color[i]));
   }
+  return n;
+}
+
+static int l_lovrMathLinearToGamma(lua_State* L) {
+  float color[4];
+  int n = getGammaArgs(L, color);
+  for (int i = 0; i < n; i++) {
+    lua_pushnumber(L, i >= 3 ? color[i] : lovrMathLinearToGamma(color[i]));
+  }
+  return n;
 }
 
 static int l_lovrMathDrain(lua_State* L) {
