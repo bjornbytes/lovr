@@ -302,7 +302,7 @@ float getMaterialRoughness() {
 
 float getMaterialOcclusion() {
   float occlusion = 1.;
-  if (flag_ambientOcclusion) occlusion *= getPixel(OcclusionTexture, UV).r * Material.occlusionStrength;
+  if (flag_ambientOcclusion) occlusion += (getPixel(OcclusionTexture, UV).r - 1.) * Material.occlusionStrength;
   return occlusion;
 }
 
