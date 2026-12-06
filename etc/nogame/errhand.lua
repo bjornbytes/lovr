@@ -252,7 +252,7 @@ function lovr.errhand(message)
 
       -- Border
       pass:setColor(focused and 0x6747c4 or 0x404040)
-      pass:roundrect(x + w / 2, y + h / 2, 0, w + border, h + border, 0, nil, borderRadius, 4)
+      pass:roundrect(x + w / 2, y + h / 2, 0, w + border, h + border, 0, nil, borderRadius + border / 2, 4)
 
       -- Background
       pass:setColor(.11, .10, .14)
