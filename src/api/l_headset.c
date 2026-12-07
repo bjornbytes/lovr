@@ -852,6 +852,14 @@ static int l_lovrHeadsetGetDepthTexture(lua_State* L) {
   return 1;
 }
 
+static int l_lovrHeadsetGetFoveationTexture(lua_State* L) {
+  Texture* texture = NULL;
+  bool success = lovrHeadsetGetFoveationTexture(&texture);
+  luax_assert(L, success);
+  luax_pushtype(L, Texture, texture);
+  return 1;
+}
+
 static int l_lovrHeadsetGetPass(lua_State* L) {
   Pass* pass = NULL;
   bool success = lovrHeadsetGetPass(&pass);
@@ -1084,6 +1092,7 @@ static const luaL_Reg lovrHeadset[] = {
   { "setLayers", l_lovrHeadsetSetLayers },
   { "getTexture", l_lovrHeadsetGetTexture },
   { "getDepthTexture", l_lovrHeadsetGetDepthTexture },
+  { "getFoveationTexture", l_lovrHeadsetGetFoveationTexture },
   { "getPass", l_lovrHeadsetGetPass },
   { "submit", l_lovrHeadsetSubmit },
   { "setPosition", l_lovrHeadsetSetPosition },

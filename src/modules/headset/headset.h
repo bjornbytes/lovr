@@ -203,6 +203,7 @@ Layer** lovrHeadsetGetLayers(uint32_t* count, bool* main);
 bool lovrHeadsetSetLayers(Layer** layers, uint32_t count, bool main);
 bool lovrHeadsetGetTexture(struct Texture** texture);
 bool lovrHeadsetGetDepthTexture(struct Texture** texture);
+bool lovrHeadsetGetFoveationTexture(struct Texture** texture);
 bool lovrHeadsetGetPass(struct Pass** pass);
 bool lovrHeadsetSubmit(void);
 void lovrHeadsetSetPose(Device device, float* position, float* orientation);

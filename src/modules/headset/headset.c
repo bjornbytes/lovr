@@ -2969,6 +2969,25 @@ bool lovrHeadsetGetDepthTexture(Texture** texture) {
   return *texture != NULL;
 }
 
+bool lovrHeadsetGetFoveationTexture(Texture** texture) {
+  *texture = NULL;
+
+  if (!state.foveationLevel) {
+    return true;
+  }
+
+  Texture* color;
+  if (!lovrHeadsetGetTexture(&color)) {
+    return false;
+  }
+
+  if (color) {
+    *texture = state.swapchains[SWAPCHAIN_COLOR].foveationTextures[state.swapchains[SWAPCHAIN_COLOR].textureIndex];
+  }
+
+  return true;
+}
+
 bool lovrHeadsetGetPass(Pass** pass) {
   if (!state.session) {
     Texture* texture;
@@ -3030,10 +3049,16 @@ bool lovrHeadsetGetPass(Pass** pass) {
 
   Canvas canvas = {
     .depthFormat = state.depthFormat,
-    .samples = state.config.antialias ? 4 : 1
+    .samples = state.config.antialias ? 4 : 1,
+    .foveationOffset = state.foveationEyeTracked
   };
 
-  if (!lovrHeadsetGetTexture(&canvas.color[0].texture) || !lovrHeadsetGetDepthTexture(&canvas.depth.texture)) {
+  bool success =
+    lovrHeadsetGetTexture(&canvas.color[0].texture) &&
+    lovrHeadsetGetDepthTexture(&canvas.depth.texture) &&
+    lovrHeadsetGetFoveationTexture(&canvas.foveation);
+
+  if (!success) {
     return false;
   }
 
@@ -3041,9 +3066,6 @@ bool lovrHeadsetGetPass(Pass** pass) {
     *pass = NULL;
     return true;
   }
-
-  canvas.foveation = state.foveationLevel ? state.swapchains[SWAPCHAIN_COLOR].foveationTextures[state.swapchains[SWAPCHAIN_COLOR].textureIndex] : NULL;
-  canvas.foveationOffset = state.foveationEyeTracked;
 
   if (!lovrPassSetCanvas(state.pass, &canvas)) {
     return false;
