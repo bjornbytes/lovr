@@ -7131,6 +7131,8 @@ bool lovrPassSetCanvas(Pass* pass, Canvas* canvas) {
     lovrCheck(state.features.formats[canvas->depthFormat][0] & GPU_FEATURE_RENDER, "Canvas depth format is not supported by this GPU");
   }
 
+  lovrCheck(!canvas->foveation || canvas->foveation->info.usage & TEXTURE_FOVEATION, "Foveation texture must have 'foveation' usage");
+
   // Create temporary textures, trying to reuse existing ones when possible
 
   gpu_texture* tempColorTextures[4] = { 0 };
