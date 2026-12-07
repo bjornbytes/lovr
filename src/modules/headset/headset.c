@@ -274,7 +274,7 @@ static struct {
   mtx_t modelLock;
   FoveationLevel foveationLevel;
   bool foveationDynamic;
-  bool foveationEyeTracked;
+  FoveationMode foveationMode;
   float foveationOffsets[4];
   XrPassthroughFB passthrough;
   XrPassthroughLayerFB passthroughLayerHandle;
@@ -1571,13 +1571,13 @@ float* lovrHeadsetGetRefreshRates(uint32_t* count) {
   return state.refreshRates;
 }
 
-void lovrHeadsetGetFoveation(FoveationLevel* level, bool* dynamic, bool* eyeTracked) {
+void lovrHeadsetGetFoveation(FoveationLevel* level, bool* dynamic, FoveationMode* mode) {
   *level = state.foveationLevel;
   *dynamic = state.foveationDynamic;
-  *eyeTracked = state.foveationEyeTracked;
+  *mode = state.foveationMode;
 }
 
-static bool updateFoveationProfile(FoveationLevel level, bool dynamic, bool eyeTracked) {
+static bool updateFoveationProfile(FoveationLevel level, bool dynamic, FoveationMode mode) {
   XrFoveationLevelProfileCreateInfoFB profileInfo = {
     .type = XR_TYPE_FOVEATION_LEVEL_PROFILE_CREATE_INFO_FB
   };
@@ -1598,7 +1598,7 @@ static bool updateFoveationProfile(FoveationLevel level, bool dynamic, bool eyeT
 
   XrFoveationEyeTrackedProfileCreateInfoMETA eyeTrackedInfo = { .type = XR_TYPE_FOVEATION_EYE_TRACKED_PROFILE_CREATE_INFO_META };
 
-  if (eyeTracked) {
+  if (mode == FOVEATION_EYE_TRACKED) {
     profileInfo.next = &eyeTrackedInfo;
   }
 
@@ -1627,36 +1627,36 @@ static bool updateFoveationProfile(FoveationLevel level, bool dynamic, bool eyeT
   return true;
 }
 
-bool lovrHeadsetSetFoveation(FoveationLevel level, bool dynamic, bool eyeTracked) {
+bool lovrHeadsetSetFoveation(FoveationLevel level, bool dynamic, FoveationMode mode) {
   if (!state.session || !state.extensions.foveation) {
     return level == FOVEATION_NONE;
   }
 
-  if (state.foveationLevel == level && state.foveationDynamic == dynamic && state.foveationEyeTracked == eyeTracked) {
+  if (state.foveationLevel == level && state.foveationDynamic == dynamic && state.foveationMode == mode) {
     return true;
   }
 
-  if (eyeTracked && (!state.extensions.foveationEyeTracked || level == FOVEATION_NONE)) {
-    eyeTracked = false;
+  if (mode == FOVEATION_EYE_TRACKED && (!state.extensions.foveationEyeTracked || level == FOVEATION_NONE)) {
+    mode = FOVEATION_FIXED;
   }
 
-  if (!updateFoveationProfile(level, dynamic, eyeTracked)) {
+  if (!updateFoveationProfile(level, dynamic, mode)) {
     return false;
   }
 
   state.foveationLevel = level;
   state.foveationDynamic = dynamic;
-  state.foveationEyeTracked = eyeTracked;
+  state.foveationMode = mode;
 
   return true;
 }
 
 const float* lovrHeadsetGetFoveationOffsets(void) {
-  if (!state.session || !state.extensions.foveationEyeTracked || !state.foveationEyeTracked) {
+  if (!state.session || !state.extensions.foveationEyeTracked || state.foveationMode != FOVEATION_EYE_TRACKED) {
     return NULL;
   }
 
-  if (!updateFoveationProfile(state.foveationLevel, state.foveationDynamic, state.foveationEyeTracked)) {
+  if (!updateFoveationProfile(state.foveationLevel, state.foveationDynamic, state.foveationMode)) {
     return NULL;
   }
 

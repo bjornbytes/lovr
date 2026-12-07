@@ -73,6 +73,11 @@ typedef enum {
 } FoveationLevel;
 
 typedef enum {
+  FOVEATION_FIXED,
+  FOVEATION_EYE_TRACKED
+} FoveationMode;
+
+typedef enum {
   PASSTHROUGH_OPAQUE,
   PASSTHROUGH_BLEND,
   PASSTHROUGH_ADD,
@@ -172,8 +177,8 @@ void lovrHeadsetGetDisplayDimensions(uint32_t* width, uint32_t* height);
 float* lovrHeadsetGetRefreshRates(uint32_t* count);
 float lovrHeadsetGetRefreshRate(void);
 bool lovrHeadsetSetRefreshRate(float refreshRate);
-void lovrHeadsetGetFoveation(FoveationLevel* level, bool* dynamic, bool* eyeTracked);
-bool lovrHeadsetSetFoveation(FoveationLevel level, bool dynamic, bool eyeTracked);
+void lovrHeadsetGetFoveation(FoveationLevel* level, bool* dynamic, FoveationMode* mode);
+bool lovrHeadsetSetFoveation(FoveationLevel level, bool dynamic, FoveationMode mode);
 const float* lovrHeadsetGetFoveationOffsets(void);
 bool lovrHeadsetIsHDR(void);
 bool lovrHeadsetIsPassthroughSupported(PassthroughMode mode);
