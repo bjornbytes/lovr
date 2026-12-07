@@ -285,6 +285,13 @@ static int l_lovrHeadsetSetFoveation(lua_State* L) {
   }
 }
 
+static int l_lovrHeadsetGetMask(lua_State* L) {
+  Mesh* mesh;
+  luax_assert(L, lovrHeadsetGetMask(&mesh));
+  luax_pushtype(L, Mesh, mesh);
+  return 1;
+}
+
 static int l_lovrHeadsetIsHDR(lua_State* L) {
   lua_pushboolean(L, lovrHeadsetIsHDR());
   return 1;
@@ -1063,6 +1070,7 @@ static const luaL_Reg lovrHeadset[] = {
   { "getRefreshRates", l_lovrHeadsetGetRefreshRates },
   { "getFoveation", l_lovrHeadsetGetFoveation },
   { "setFoveation", l_lovrHeadsetSetFoveation },
+  { "getMask", l_lovrHeadsetGetMask },
   { "isHDR", l_lovrHeadsetIsHDR },
   { "getPassthrough", l_lovrHeadsetGetPassthrough },
   { "setPassthrough", l_lovrHeadsetSetPassthrough },
@@ -1125,7 +1133,6 @@ int luaopen_lovr_headset(lua_State* L) {
 
   HeadsetConfig config = {
     .seated = false,
-    .mask = true,
     .stencil = false,
     .antialias = true,
     .hdr = false,
@@ -1148,10 +1155,6 @@ int luaopen_lovr_headset(lua_State* L) {
 
       lua_getfield(L, -1, "seated");
       config.seated = lua_toboolean(L, -1);
-      lua_pop(L, 1);
-
-      lua_getfield(L, -1, "mask");
-      config.mask = lua_isnil(L, -1) ? true : lua_toboolean(L, -1);
       lua_pop(L, 1);
 
       lua_getfield(L, -1, "stencil");

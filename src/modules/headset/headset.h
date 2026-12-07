@@ -8,6 +8,7 @@
 #define BODY_JOINT_COUNT 24
 #define MAX_LAYERS 10
 
+struct Mesh;
 struct Model;
 struct ModelData;
 struct Texture;
@@ -24,7 +25,6 @@ typedef enum {
 typedef struct {
   bool debug;
   bool seated;
-  bool mask;
   bool stencil;
   bool antialias;
   bool hdr;
@@ -180,6 +180,7 @@ bool lovrHeadsetSetRefreshRate(float refreshRate);
 void lovrHeadsetGetFoveation(FoveationLevel* level, bool* dynamic, FoveationMode* mode);
 bool lovrHeadsetSetFoveation(FoveationLevel level, bool dynamic, FoveationMode mode);
 const float* lovrHeadsetGetFoveationOffsets(void);
+bool lovrHeadsetGetMask(struct Mesh** mesh);
 bool lovrHeadsetIsHDR(void);
 bool lovrHeadsetIsPassthroughSupported(PassthroughMode mode);
 PassthroughMode lovrHeadsetGetPassthrough(void);

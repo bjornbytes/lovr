@@ -253,6 +253,7 @@ static struct {
   Layer* layers[MAX_LAYERS];
   uint32_t layerCount;
   bool showMainLayer;
+  bool maskDirty;
   Mesh* mask;
   XrFrameState frameState;
   XrTime lastDisplayTime;
@@ -361,7 +362,6 @@ static XrAction getPoseActionForDevice(Device device);
 static XrHandTrackerEXT getHandTracker(Device device);
 static XrBodyTrackerBD getBodyTracker(void);
 static bool loadControllerModels(void);
-static bool loadVisibilityMask(void);
 
 // Entry
 
@@ -471,7 +471,7 @@ bool lovrHeadsetConnect(void) {
     { "XR_KHR_convert_timespec_time", NULL, true },
 #endif
     { "XR_KHR_generic_controller", &state.extensions.genericController, true },
-    { "XR_KHR_visibility_mask", &state.extensions.visibilityMask, config->mask },
+    { "XR_KHR_visibility_mask", &state.extensions.visibilityMask, true },
 #ifdef LOVR_VK
     { "XR_KHR_vulkan_enable2", NULL, true },
 #endif
@@ -1235,10 +1235,6 @@ bool lovrHeadsetStart(void) {
     XRG(xrEnumerateDisplayRefreshRatesFB(state.session, state.refreshRateCount, &state.refreshRateCount, state.refreshRates), "xrEnumerateDisplayRefreshRatesFB", stop);
   }
 
-  if (state.extensions.visibilityMask && !loadVisibilityMask()) {
-    lovrLog(LOG_WARN, "XR", "Failed to load headset mask: %s", lovrGetError());
-  }
-
   if (state.extensions.handTrackingMesh && !state.extensions.renderModel) {
     state.modelCount = 2;
     state.modelKeys = lovrMalloc(state.modelCount * sizeof(XrRenderModelIdEXT));
@@ -1265,6 +1261,7 @@ bool lovrHeadsetStart(void) {
   }
 
   state.showMainLayer = true;
+  state.maskDirty = true;
   return true;
 
 stop:
@@ -1371,8 +1368,6 @@ bool lovrHeadsetPollEvents(void) {
   e.type = XR_TYPE_EVENT_DATA_BUFFER;
   e.next = NULL;
 
-  bool visibilityMaskDirty = false;
-
   while (xrPollEvent(state.instance, &e) == XR_SUCCESS) {
     switch (e.type) {
       case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED: {
@@ -1439,7 +1434,7 @@ bool lovrHeadsetPollEvents(void) {
         break;
       }
       case XR_TYPE_EVENT_DATA_VISIBILITY_MASK_CHANGED_KHR:
-        visibilityMaskDirty = true;
+        state.maskDirty = true;
         break;
       case XR_TYPE_EVENT_DATA_USER_PRESENCE_CHANGED_EXT: {
         XrEventDataUserPresenceChangedEXT* event = (XrEventDataUserPresenceChangedEXT*) &e;
@@ -1465,10 +1460,6 @@ bool lovrHeadsetPollEvents(void) {
       default: break;
     }
     e.type = XR_TYPE_EVENT_DATA_BUFFER;
-  }
-
-  if (SESSION_RUNNING(state.sessionState) && visibilityMaskDirty && !loadVisibilityMask()) {
-    lovrLog(LOG_WARN, "XR", "Failed to load headset mask: %s", lovrGetError());
   }
 
   return true;
@@ -1668,6 +1659,104 @@ const float* lovrHeadsetGetFoveationOffsets(void) {
   }
 
   return memcpy(state.foveationOffsets, &foveationState.foveationCenter[0].x, 4 * sizeof(float));
+}
+
+bool lovrHeadsetGetMask(Mesh** mesh) {
+  if (!state.maskDirty) {
+    *mesh = state.mask;
+    return true;
+  }
+
+  if (!state.extensions.visibilityMask) {
+    state.maskDirty = false;
+    *mesh = NULL;
+    return true;
+  }
+
+  XrViewConfigurationType viewConfig = state.viewConfiguration;
+  XrVisibilityMaskTypeKHR type = XR_VISIBILITY_MASK_TYPE_HIDDEN_TRIANGLE_MESH_KHR;
+  XrVisibilityMaskKHR info = { .type = XR_TYPE_VISIBILITY_MASK_KHR };
+
+  uint32_t vertexCount = 0;
+  uint32_t indexCount = 0;
+
+  for (uint32_t i = 0; i < state.viewCount; i++) {
+    XR(xrGetVisibilityMaskKHR(state.session, viewConfig, i, type, &info), "xrGetVisibilityMask");
+    lovrCheck(UINT32_MAX - vertexCount >= info.vertexCountOutput, "Too many mask vertices");
+    lovrCheck(UINT32_MAX - indexCount >= info.indexCountOutput, "Too many mask indices");
+    vertexCount += info.vertexCountOutput;
+    indexCount += info.indexCountOutput;
+  }
+
+  if (vertexCount == 0) {
+    *mesh = NULL;
+    return true;
+  }
+
+  if (!state.mask || lovrMeshGetVertexFormat(state.mask)->length < vertexCount) {
+    state.mask = lovrMeshCreate(&(MeshInfo) {
+      .vertexFormat = &(DataField) {
+        .name = "VertexPosition",
+        .type = TYPE_F32x3,
+        .length = vertexCount,
+        .stride = 12
+      }
+    }, NULL);
+
+    if (!state.mask) {
+      return false;
+    }
+  }
+
+  float* vertices = lovrMeshSetVertices(state.mask, 0, vertexCount);
+  info.vertices = (void*) vertices;
+  info.indices = lovrMeshSetIndices(state.mask, indexCount, TYPE_U32);
+  info.vertexCapacityInput = vertexCount;
+  info.indexCapacityInput = indexCount;
+
+  if (!info.vertices || !info.indices) {
+    lovrRelease(state.mask, lovrMeshDestroy);
+    state.mask = NULL;
+    return false;
+  }
+
+  uint32_t baseVertex = 0;
+  for (uint32_t i = 0; i < state.viewCount; i++) {
+    if (XR_FAILED(xrGetVisibilityMaskKHR(state.session, viewConfig, i, type, &info))) {
+      lovrRelease(state.mask, lovrMeshDestroy);
+      state.mask = NULL;
+      return false;
+    }
+
+    info.vertexCapacityInput -= info.vertexCountOutput;
+    info.indexCapacityInput -= info.indexCountOutput;
+
+    // Each vertex from OpenXR is 2 floats, but we store them as vec3 with z == view index
+    for (uint32_t j = 0; j < info.vertexCountOutput; j++) {
+      uint32_t index = info.vertexCountOutput - j - 1;
+      float* dst = vertices + 3 * index;
+      float* src = vertices + 2 * index;
+      dst[2] = (float) i;
+      dst[1] = src[1];
+      dst[0] = src[0];
+    }
+
+    if (i > 0) {
+      for (uint32_t j = 0; j < info.indexCountOutput; j++) {
+        info.indices[j] += baseVertex;
+      }
+    }
+
+    baseVertex += info.vertexCountOutput;
+    vertices += 3 * info.vertexCountOutput;
+    info.vertices = (void*) vertices;
+    info.indices += info.indexCountOutput;
+  }
+
+  lovrMeshSetDrawRange(state.mask, 0, indexCount);
+  state.maskDirty = false;
+  *mesh = state.mask;
+  return true;
 }
 
 bool lovrHeadsetIsHDR(void) {
@@ -3111,19 +3200,6 @@ bool lovrHeadsetGetPass(Pass** pass) {
     }
   }
 
-  if (state.extensions.visibilityMask && state.mask) {
-    Shader* shader = lovrGraphicsGetDefaultShader(SHADER_MASK);
-    lovrPassPush(state.pass, STACK_STATE);
-    lovrPassSetShader(state.pass, shader);
-    lovrPassSetColor(state.pass, (float[4]) { 0.f, 0.f, 0.f, 1.f });
-    if (!shader || !lovrPassDrawMesh(state.pass, state.mask, NULL, 1)) {
-      lovrLog(LOG_WARN, "XR", "Failed to draw headset mask: %s", lovrGetError());
-      lovrRelease(state.mask, lovrMeshDestroy);
-      state.mask = NULL;
-    }
-    lovrPassPop(state.pass, STACK_STATE);
-  }
-
   *pass = state.pass;
   return true;
 }
@@ -4161,87 +4237,6 @@ static bool loadControllerModels(void) {
 fail:
   mtx_unlock(&state.modelLock);
   return false;
-}
-
-static bool loadVisibilityMask(void) {
-  XrViewConfigurationType viewConfig = state.viewConfiguration;
-  XrVisibilityMaskTypeKHR type = XR_VISIBILITY_MASK_TYPE_HIDDEN_TRIANGLE_MESH_KHR;
-  XrVisibilityMaskKHR info = { .type = XR_TYPE_VISIBILITY_MASK_KHR };
-
-  uint32_t vertexCount = 0;
-  uint32_t indexCount = 0;
-
-  for (uint32_t i = 0; i < state.viewCount; i++) {
-    XR(xrGetVisibilityMaskKHR(state.session, viewConfig, i, type, &info), "xrGetVisibilityMask");
-    lovrCheck(UINT32_MAX - vertexCount >= info.vertexCountOutput, "Too many mask vertices");
-    lovrCheck(UINT32_MAX - indexCount >= info.indexCountOutput, "Too many mask indices");
-    vertexCount += info.vertexCountOutput;
-    indexCount += info.indexCountOutput;
-  }
-
-  if (!state.mask || lovrMeshGetVertexFormat(state.mask)->length < vertexCount) {
-    state.mask = lovrMeshCreate(&(MeshInfo) {
-      .vertexFormat = &(DataField) {
-        .name = "VertexPosition",
-        .type = TYPE_F32x3,
-        .length = vertexCount,
-        .stride = 12
-      }
-    }, NULL);
-
-    if (!state.mask) {
-      return false;
-    }
-  }
-
-  float* vertices = lovrMeshSetVertices(state.mask, 0, vertexCount);
-  info.vertices = (void*) vertices;
-  info.indices = lovrMeshSetIndices(state.mask, indexCount, TYPE_U32);
-  info.vertexCapacityInput = vertexCount;
-  info.indexCapacityInput = indexCount;
-
-  if (!info.vertices || !info.indices) {
-    lovrRelease(state.mask, lovrMeshDestroy);
-    state.mask = NULL;
-    return false;
-  }
-
-  uint32_t baseVertex = 0;
-  for (uint32_t i = 0; i < state.viewCount; i++) {
-    if (XR_FAILED(xrGetVisibilityMaskKHR(state.session, viewConfig, i, type, &info))) {
-      lovrRelease(state.mask, lovrMeshDestroy);
-      state.mask = NULL;
-      return false;
-    }
-
-    info.vertexCapacityInput -= info.vertexCountOutput;
-    info.indexCapacityInput -= info.indexCountOutput;
-
-    // Each vertex from OpenXR is 2 floats, but we store them as vec3 with z == view index
-    for (uint32_t j = 0; j < info.vertexCountOutput; j++) {
-      uint32_t index = info.vertexCountOutput - j - 1;
-      float* dst = vertices + 3 * index;
-      float* src = vertices + 2 * index;
-      dst[2] = (float) i;
-      dst[1] = src[1];
-      dst[0] = src[0];
-    }
-
-    if (i > 0) {
-      for (uint32_t j = 0; j < info.indexCountOutput; j++) {
-        info.indices[j] += baseVertex;
-      }
-    }
-
-    baseVertex += info.vertexCountOutput;
-    vertices += 3 * info.vertexCountOutput;
-    info.vertices = (void*) vertices;
-    info.indices += info.indexCountOutput;
-  }
-
-  lovrMeshSetDrawRange(state.mask, 0, indexCount);
-
-  return true;
 }
 
 #ifdef _WIN32
