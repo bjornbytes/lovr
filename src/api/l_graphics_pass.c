@@ -131,6 +131,10 @@ int l_lovrPassSetCanvas(lua_State* L) {
     }
     lua_pop(L, 1);
 
+    lua_getfield(L, 2, "foveation");
+    canvas.foveation = luax_totype(L, -1, Texture);
+    lua_pop(L, 1);
+
     lua_getfield(L, 2, "samples");
     canvas.samples = luax_optu32(L, -1, canvas.samples);
     lua_pop(L, 1);
