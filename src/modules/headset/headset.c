@@ -3049,8 +3049,7 @@ bool lovrHeadsetGetPass(Pass** pass) {
 
   Canvas canvas = {
     .depthFormat = state.depthFormat,
-    .samples = state.config.antialias ? 4 : 1,
-    .foveationOffset = state.foveationEyeTracked
+    .samples = state.config.antialias ? 4 : 1
   };
 
   bool success =

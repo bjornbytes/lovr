@@ -272,7 +272,6 @@ typedef struct {
   uint32_t samples;
   uint32_t usage;
   bool srgb;
-  bool foveationOffset;
   uintptr_t handle;
   const char* label;
 } gpu_texture_info;

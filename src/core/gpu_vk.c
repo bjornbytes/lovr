@@ -702,6 +702,7 @@ bool gpu_texture_init(gpu_texture* texture, gpu_texture_info* info) {
   }
 
   bool mutableFormat = info->srgb && (info->usage & GPU_TEXTURE_STORAGE);
+  bool foveationOffset = (info->usage & (GPU_TEXTURE_RENDER | GPU_TEXTURE_FOVEATION)) && state.extensions.foveationOffset;
 
   VkImageCreateInfo imageInfo = {
     .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -709,7 +710,7 @@ bool gpu_texture_init(gpu_texture* texture, gpu_texture_info* info) {
       (info->type == GPU_TEXTURE_3D ? VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT : 0) |
       (info->type == GPU_TEXTURE_CUBE ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0) |
       (mutableFormat ? (VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT) : 0) |
-      (info->foveationOffset ? VK_IMAGE_CREATE_FRAGMENT_DENSITY_MAP_OFFSET_BIT_EXT : 0),
+      (foveationOffset ? VK_IMAGE_CREATE_FRAGMENT_DENSITY_MAP_OFFSET_BIT_EXT : 0),
     .imageType = imageTypes[info->type],
     .format = convertFormat(texture->format, info->srgb),
     .extent.width = info->size[0],

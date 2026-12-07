@@ -610,7 +610,6 @@ typedef struct {
   Attachment color[4];
   Attachment depth;
   Texture* foveation;
-  bool foveationOffset;
   bool readonlyDepth;
   uint32_t depthFormat;
   uint32_t samples;
