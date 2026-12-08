@@ -8365,16 +8365,17 @@ bool lovrPassPlane(Pass* pass, float* transform, DrawStyle style, uint32_t cols,
   return true;
 }
 
-bool lovrPassRoundrect(Pass* pass, float* transform, float r, uint32_t segments) {
+bool lovrPassRoundrect(Pass* pass, float* transform, float radius[4], uint32_t segments) {
   bool thicc = vec3_length(transform + 8) > 0.f;
   float w = vec3_length(transform + 0);
   float h = vec3_length(transform + 4);
-  r = MIN(MIN(r, w / 2.f), h / 2.f);
-  float rx = MIN(r / w, .5f);
-  float ry = MIN(r / h, .5f);
+  float rmax = MIN(w, h) / 2.f;
+  float r[4] = { CLAMP(radius[0], 0.f, rmax), CLAMP(radius[1], 0.f, rmax), CLAMP(radius[2], 0.f, rmax), CLAMP(radius[3], 0.f, rmax) };
+  float rx[4] = { r[0] / w, r[1] / w, r[2] / w, r[3] / w };
+  float ry[4] = { r[0] / h, r[1] / h, r[2] / h, r[3] / h };
   uint32_t n = segments + 1;
 
-  if (!thicc && (r <= 0.f || w == 0.f || h == 0.f)) {
+  if (!thicc && r[0] + r[1] + r[2] + r[3] <= 0.f) {
     return lovrPassPlane(pass, transform, STYLE_FILL, 1, 1);
   }
 
@@ -8411,8 +8412,8 @@ bool lovrPassRoundrect(Pass* pass, float* transform, float r, uint32_t segments)
 
   float angle = 0.f;
   float step = (float) M_PI / 2.f / segments;
-  float x = .5f - rx;
-  float y = .5f - ry;
+  float x[4] = { .5f - rx[0], .5f - rx[1], .5f - rx[2], .5f - rx[3] };
+  float y[4] = { .5f - ry[0], .5f - ry[1], .5f - ry[2], .5f - ry[3] };
   float z = .5f;
   float nz = 1.f;
 
@@ -8422,26 +8423,26 @@ bool lovrPassRoundrect(Pass* pass, float* transform, float r, uint32_t segments)
       float c = cosf(angle);
       float s = sinf(angle);
 
-      vertices[n * 0 + i] = (ShapeVertex) { {  x + c * rx,  y + s * ry, z }, { 0.f, 0.f, nz }, { .5f + x + c * rx, .5f - y - s * ry } };
-      vertices[n * 1 + i] = (ShapeVertex) { { -x - s * rx,  y + c * ry, z }, { 0.f, 0.f, nz }, { .5f - x - s * rx, .5f - y - c * ry } };
-      vertices[n * 2 + i] = (ShapeVertex) { { -x - c * rx, -y - s * ry, z }, { 0.f, 0.f, nz }, { .5f - x - c * rx, .5f + y + s * ry } };
-      vertices[n * 3 + i] = (ShapeVertex) { {  x + s * rx, -y - c * ry, z }, { 0.f, 0.f, nz }, { .5f + x + s * rx, .5f + y + c * ry } };
+      vertices[n * 0 + i] = (ShapeVertex) { {  x[1] + c * rx[1],  y[1] + s * ry[1], z }, { 0.f, 0.f, nz }, { .5f + x[1] + c * rx[1], .5f - y[1] - s * ry[1] } };
+      vertices[n * 1 + i] = (ShapeVertex) { { -x[0] - s * rx[0],  y[0] + c * ry[0], z }, { 0.f, 0.f, nz }, { .5f - x[0] - s * rx[0], .5f - y[0] - c * ry[0] } };
+      vertices[n * 2 + i] = (ShapeVertex) { { -x[3] - c * rx[3], -y[3] - s * ry[3], z }, { 0.f, 0.f, nz }, { .5f - x[3] - c * rx[3], .5f + y[3] + s * ry[3] } };
+      vertices[n * 3 + i] = (ShapeVertex) { {  x[2] + s * rx[2], -y[2] - c * ry[2], z }, { 0.f, 0.f, nz }, { .5f + x[2] + s * rx[2], .5f + y[2] + c * ry[2] } };
 
       if (thicc) {
-        vertices[n * 8  + i] = (ShapeVertex) { {  x + c * rx,  y + s * ry, z }, { c, s, 0.f }, { .5f + x + c * rx, .5f - y - s * ry } };
-        vertices[n * 9  + i] = (ShapeVertex) { { -x - s * rx,  y + c * ry, z }, { c, s, 0.f }, { .5f - x - s * rx, .5f - y - c * ry } };
-        vertices[n * 10 + i] = (ShapeVertex) { { -x - c * rx, -y - s * ry, z }, { c, s, 0.f }, { .5f - x - c * rx, .5f + y + s * ry } };
-        vertices[n * 11 + i] = (ShapeVertex) { {  x + s * rx, -y - c * ry, z }, { c, s, 0.f }, { .5f + x + s * rx, .5f + y + c * ry } };
+        vertices[n * 8  + i] = (ShapeVertex) { {  x[1] + c * rx[1],  y[1] + s * ry[1], z }, {  c,  s, 0.f }, { .5f + x[1] + c * rx[1], .5f - y[1] - s * ry[1] } };
+        vertices[n * 9  + i] = (ShapeVertex) { { -x[0] - s * rx[0],  y[0] + c * ry[0], z }, { -s,  c, 0.f }, { .5f - x[0] - s * rx[0], .5f - y[0] - c * ry[0] } };
+        vertices[n * 10 + i] = (ShapeVertex) { { -x[3] - c * rx[3], -y[3] - s * ry[3], z }, { -c, -s, 0.f }, { .5f - x[3] - c * rx[3], .5f + y[3] + s * ry[3] } };
+        vertices[n * 11 + i] = (ShapeVertex) { {  x[2] + s * rx[2], -y[2] - c * ry[2], z }, {  s, -c, 0.f }, { .5f + x[2] + s * rx[2], .5f + y[2] + c * ry[2] } };
       }
     }
 
     vertices += 4 * n;
 
     // 4 extra corner vertices per-side, used for the triangle fans and 9-slice quads
-    *corner++ = (ShapeVertex) { {  x,  y, z }, { 0.f, 0.f, nz }, { .5f + x, .5f - y } };
-    *corner++ = (ShapeVertex) { { -x,  y, z }, { 0.f, 0.f, nz }, { .5f - x, .5f - y } };
-    *corner++ = (ShapeVertex) { { -x, -y, z }, { 0.f, 0.f, nz }, { .5f - x, .5f + y } };
-    *corner++ = (ShapeVertex) { {  x, -y, z }, { 0.f, 0.f, nz }, { .5f + x, .5f + y } };
+    *corner++ = (ShapeVertex) { {  x[1],  y[1], z }, { 0.f, 0.f, nz }, { .5f + x[1], .5f - y[1] } };
+    *corner++ = (ShapeVertex) { { -x[0],  y[0], z }, { 0.f, 0.f, nz }, { .5f - x[0], .5f - y[0] } };
+    *corner++ = (ShapeVertex) { { -x[3], -y[3], z }, { 0.f, 0.f, nz }, { .5f - x[3], .5f + y[3] } };
+    *corner++ = (ShapeVertex) { {  x[2], -y[2], z }, { 0.f, 0.f, nz }, { .5f + x[2], .5f + y[2] } };
   }
 
   uint32_t m = segments;

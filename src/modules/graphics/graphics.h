@@ -761,7 +761,7 @@ bool lovrPassPoints(Pass* pass, uint32_t count, float** vertices);
 bool lovrPassLine(Pass* pass, uint32_t count, float** vertices);
 bool lovrPassPolygon(Pass* pass, uint32_t count, float** vertices);
 bool lovrPassPlane(Pass* pass, float* transform, DrawStyle style, uint32_t cols, uint32_t rows);
-bool lovrPassRoundrect(Pass* pass, float* transform, float radius, uint32_t segments);
+bool lovrPassRoundrect(Pass* pass, float* transform, float radius[4], uint32_t segments);
 bool lovrPassBox(Pass* pass, float* transform, DrawStyle style);
 bool lovrPassCircle(Pass* pass, float* transform, DrawStyle style, float angle1, float angle2, uint32_t segments);
 bool lovrPassSphere(Pass* pass, float* transform, uint32_t segmentsH, uint32_t segmentsV);

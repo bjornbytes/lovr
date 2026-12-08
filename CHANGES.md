@@ -65,6 +65,7 @@ dev
 - Change `glow`, `alphaCutoff`, and `normalMap` shader flags to be enabled automatically as needed.
 - Change `lovr.quit` and `lovr.event.quit` to take a `DisplayType`.
 - Change `lovr.math.gammaToLinear` and `lovr.math.linearToGamma` to also take vectors.
+- Change `Pass:roundrect` border radius to accept a table for per-corner radii.
 
 ### Fix
 

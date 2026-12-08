@@ -1003,7 +1003,17 @@ static int l_lovrPassRoundrect(lua_State* L) {
   Pass* pass = luax_checktype(L, 1, Pass);
   float transform[16];
   int index = luax_readmat4(L, 2, transform, 3);
-  float radius = luax_optfloat(L, index++, 0.f);
+  float radius[4];
+  if (lua_istable(L, index)) {
+    for (int i = 0; i < 4; i++) {
+      lua_rawgeti(L, index, i + 1);
+      radius[i] = luax_optfloat(L, -1, 0.f);
+      lua_pop(L, 1);
+    }
+    index++;
+  } else {
+    radius[0] = radius[1] = radius[2] = radius[3] = luax_optfloat(L, index++, 0.f);
+  }
   uint32_t segments = luax_optu32(L, index++, 8);
   luax_assert(L, lovrPassRoundrect(pass, transform, radius, segments));
   return 0;
