@@ -46,6 +46,7 @@ function lovr.errhand(message)
   end
 
   local function scrollSource(value)
+    if not stack[level].lines then return end
     local limit = math.max(#stack[level].lines * textSize - (layout.source.h - 2 * padding), 0)
     sourceScroll = clamp(value, 0, limit)
   end
