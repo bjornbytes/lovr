@@ -199,12 +199,9 @@ static int l_lovrMeshSetIndices(lua_State* L) {
       DataType type = luax_checkenum(L, 3, DataType, NULL);
       luax_check(L, type == TYPE_U16 || type == TYPE_U32, "Blob type must be u16 or u32");
       size_t stride = type == TYPE_U16 ? 2 : 4;
-      int count = luaL_optinteger(L, 4, 0);
-      if (count <= 0) {
-        count = (int)MIN(blob->size / stride, INT32_MAX);
-      } else {
-        count = (int)MIN(blob->size / stride, count);
-      }
+      uint32_t limit = (uint32_t) MIN(blob->size / stride, UINT32_MAX);
+      uint32_t count = luax_optu32(L, 4, limit);
+      luax_check(L, count <= limit, "Index count overflows the size of the Blob");
       void* data = lovrMeshSetIndices(mesh, count, type);
       Buffer* indexBuffer = lovrMeshGetIndexBuffer(mesh);
       luax_assert(L, data);
