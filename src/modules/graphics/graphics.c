@@ -916,6 +916,10 @@ void lovrGraphicsDestroy(void) {
   // with module-level refcounting in the future.
   lovrHeadsetStop();
 #endif
+  while (atomic_load(&state.textureUploads) > 0 || atomic_load(&state.glyphJobs) > 0) {
+    job_spin();
+  }
+  lovrFree(atomic_load(&state.textureUploadError));
   while (state.readbacks) {
     Readback* next = state.readbacks->next;
     lovrRelease(state.readbacks, lovrReadbackDestroy);
