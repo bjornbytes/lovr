@@ -1648,12 +1648,14 @@ static bool recordRenderPass(Pass* pass, gpu_stream* stream, gpu_timestamp_write
   const float* offsets = canvas->foveation ? lovrHeadsetGetFoveationOffsets() : NULL;
 
   if (offsets) {
+    float sx = (float) pass->target.area[2] / pass->width;
+    float sy = (float) pass->target.area[3] / pass->height;
     int32_t ax = (int32_t) state.limits.foveationOffsetAlign[0];
     int32_t ay = (int32_t) state.limits.foveationOffsetAlign[1];
-    ioffsets[0] = (int32_t) roundf(offsets[0] * pass->width * .5f / ax) * ax;
-    ioffsets[1] = (int32_t) roundf(offsets[1] * pass->height * .5f / ay) * ay;
-    ioffsets[2] = (int32_t) roundf(offsets[2] * pass->width * .5f / ax) * ax;
-    ioffsets[3] = (int32_t) roundf(offsets[3] * pass->height * .5f / ay) * ay;
+    ioffsets[0] = (int32_t) roundf((-1.f + sx + offsets[0] * sx) * (pass->width * .5f) / ax) * ax;
+    ioffsets[1] = (int32_t) roundf((-1.f + sy + offsets[1] * sy) * (pass->height * .5f) / ay) * ay;
+    ioffsets[2] = (int32_t) roundf((-1.f + sx + offsets[2] * sx) * (pass->width * .5f) / ax) * ax;
+    ioffsets[3] = (int32_t) roundf((-1.f + sy + offsets[3] * sy) * (pass->height * .5f) / ay) * ay;
     offsetCount = 2;
   }
 #endif
