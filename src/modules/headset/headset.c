@@ -573,7 +573,7 @@ bool lovrHeadsetConnect(void) {
     .enabledExtensionNames = enabledExtensionNames
   };
 
-  XR(xrCreateInstance(&instanceInfo, &state.instance), "xrCreateInstance");
+  XRG(xrCreateInstance(&instanceInfo, &state.instance), "xrCreateInstance", fail);
   lovrFree(enabledExtensionNames);
 
   XR_FOREACH(XR_LOAD)
@@ -3814,6 +3814,7 @@ static bool lovrSwapchainRelease(Swapchain* swapchain) {
 }
 
 static void disconnect(void) {
+  memset(&state.extensions, 0, sizeof(state.extensions));
   if (state.actionSet) xrDestroyActionSet(state.actionSet);
   if (state.messenger) xrDestroyDebugUtilsMessengerEXT(state.messenger);
   if (state.instance) xrDestroyInstance(state.instance);
