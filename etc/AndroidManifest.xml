@@ -8,6 +8,10 @@
   <uses-feature android:name="oculus.software.trackedkeyboard" android:required="false"/>
   <uses-feature android:name="com.oculus.feature.RENDER_MODEL" android:required="false"/>
   <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false"/>
+  <uses-feature android:name="android.software.xr.api.openxr" android:version="0x00010000" android:required="true"/>
+  <uses-feature android:name="android.hardware.xr.input.controller" android:required="false"/>
+  <uses-feature android:name="android.hardware.xr.input.hand_tracking" android:required="false"/>
+  <uses-feature android:name="android.hardware.xr.input.eye_tracking" android:required="false"/>
   <uses-permission android:name="com.oculus.permission.HAND_TRACKING"/>
   <uses-permission android:name="com.oculus.permission.TRACKED_KEYBOARD"/>
   <uses-permission android:name="com.oculus.permission.RENDER_MODEL"/>
@@ -27,6 +31,9 @@
   </queries>
 
   <application android:allowBackup="false" android:label="LÖVR" android:icon="@drawable/ic_launcher" android:extractNativeLibs="false" android:debuggable="true">
+    <property android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE" android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED"/>
+    <property android:name="android.window.PROPERTY_XR_BOUNDARY_TYPE_RECOMMENDED" android:value="XR_BOUNDARY_TYPE_NO_RECOMMENDATION"/>
+    <uses-native-library android:name="libopenxr.google.so" android:required="true"/>
     <meta-data android:name="pvr.app.type" android:value="vr"/> <!-- Pico -->
     <meta-data android:name="com.samsung.android.vr.application.mode" android:value="vr_only"/>
     <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s"/>
