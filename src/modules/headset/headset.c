@@ -1672,7 +1672,7 @@ bool lovrHeadsetUpdate(void) {
 
   // Locate views
   if (state.extensions.spatialContainer) {
-    uint32_t windowMask = state.openWindowMask;
+    uint32_t windowMask = state.visibleWindowMask;
     uint32_t windowCount = 0;
 
     XrSpatialContainerViewLocateInfoEXT viewLocateInfo[MAX_WINDOWS];
@@ -1697,6 +1697,11 @@ bool lovrHeadsetUpdate(void) {
       .viewLocateInfoCount = windowCount,
       .viewLocateInfos = viewLocateInfo
     };
+
+    for (uint32_t i = 0; i < state.viewCount * windowCount; i++) {
+      state.views[i].type = XR_TYPE_VIEW;
+      state.views[i].next = NULL;
+    }
 
     XR(xrLocateSpatialContainerViewsEXT(state.session, &viewsLocateInfo, windowCount, viewState, state.viewCount * windowCount, state.views), "xrLocateSpatialContainerViewsEXT");
 
@@ -3318,6 +3323,8 @@ bool lovrHeadsetSubmit(void) {
     spatialContainerInfo.containerLayerCount = windowCount;
     spatialContainerInfo.next = info.next;
     info.next = &spatialContainerInfo;
+    info.displayTime = state.frameState.predictedDisplayTime;
+    info.environmentBlendMode = state.blendMode;
   } else if (state.frameState.shouldRender) {
     info.displayTime = state.frameState.predictedDisplayTime;
     info.environmentBlendMode = state.blendMode;
