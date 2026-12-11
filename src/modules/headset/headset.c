@@ -284,6 +284,8 @@ static struct {
   XrDebugUtilsMessengerEXT messenger;
   XrViewConfigurationType viewConfiguration;
   uint32_t viewCount;
+  XrView views[4];
+  XrViewState viewState;
   XrEnvironmentBlendMode* blendModes;
   XrEnvironmentBlendMode blendMode;
   uint32_t blendModeCount;
@@ -363,7 +365,6 @@ static XrBool32 onMessage(XrDebugUtilsMessageSeverityFlagsEXT severity, XrDebugU
 static bool hasExtension(XrExtensionProperties* extensions, uint32_t count, const char* extension);
 static XrTime getCurrentXrTime(void);
 static bool updateViewSize(void);
-static XrViewStateFlags locateViews(XrView views[4], uint32_t* count);
 static bool createSwapchains(void);
 static bool createReferenceSpace(XrTime time);
 static XrAction getPoseActionForDevice(Device device);
@@ -1538,6 +1539,24 @@ bool lovrHeadsetUpdate(void) {
     os_sleep(.001);
   }
 
+  // Locate views
+  XrViewLocateInfo viewLocateInfo = {
+    .type = XR_TYPE_VIEW_LOCATE_INFO,
+    .viewConfigurationType = state.viewConfiguration,
+    .displayTime = state.frameState.predictedDisplayTime,
+    .space = state.referenceSpace
+  };
+
+  for (uint32_t i = 0; i < state.viewCount; i++) {
+    state.views[i].type = XR_TYPE_VIEW;
+    state.views[i].next = NULL;
+  }
+
+  state.viewState = (XrViewState) { .type = XR_TYPE_VIEW_STATE };
+
+  uint32_t viewCount = state.viewCount;
+  xrLocateViews(state.session, &viewLocateInfo, &state.viewState, state.viewCount, &state.viewCount, state.views);
+
   return true;
 }
 
@@ -1918,22 +1937,18 @@ bool lovrHeadsetGetViewPose(uint32_t view, float* position, float* orientation) 
     return view == 0;
   }
 
-  uint32_t count;
-  XrView views[4];
-  XrViewStateFlags flags = locateViews(views, &count);
-
-  if (view >= count || !flags) {
+  if (!state.viewState.viewStateFlags || view >= state.viewCount) {
     return false;
   }
 
-  if (flags & XR_VIEW_STATE_POSITION_VALID_BIT) {
-    memcpy(position, &views[view].pose.position.x, 3 * sizeof(float));
+  if (state.viewState.viewStateFlags & XR_VIEW_STATE_POSITION_VALID_BIT) {
+    memcpy(position, &state.views[view].pose.position.x, 3 * sizeof(float));
   } else {
     memset(position, 0, 3 * sizeof(float));
   }
 
-  if (flags & XR_VIEW_STATE_ORIENTATION_VALID_BIT) {
-    memcpy(orientation, &views[view].pose.orientation.x, 4 * sizeof(float));
+  if (state.viewState.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT) {
+    memcpy(orientation, &state.views[view].pose.orientation.x, 4 * sizeof(float));
   } else {
     quat_identity(orientation);
   }
@@ -1954,18 +1969,14 @@ bool lovrHeadsetGetViewAngles(uint32_t view, float* left, float* right, float* u
     return view == 0;
   }
 
-  uint32_t count;
-  XrView views[4];
-  XrViewStateFlags flags = locateViews(views, &count);
-
-  if (view >= count || !flags) {
+  if (!state.viewState.viewStateFlags || view >= state.viewCount) {
     return false;
   }
 
-  *left = -views[view].fov.angleLeft;
-  *right = views[view].fov.angleRight;
-  *up = views[view].fov.angleUp;
-  *down = -views[view].fov.angleDown;
+  *left = -state.views[view].fov.angleLeft;
+  *right = state.views[view].fov.angleRight;
+  *up = state.views[view].fov.angleUp;
+  *down = -state.views[view].fov.angleDown;
   return true;
 }
 
@@ -3177,32 +3188,28 @@ bool lovrHeadsetGetPass(Pass** pass) {
     lovrPassSetScissor(state.pass, (uint32_t[4]) { 0, 0, state.width, state.height });
   }
 
-  uint32_t count;
-  XrView views[4];
-  XrViewStateFlags flags = locateViews(views, &count);
-
-  for (uint32_t i = 0; i < count; i++) {
-    state.layerViews[i].pose = views[i].pose;
-    state.layerViews[i].fov = views[i].fov;
+  for (uint32_t i = 0; i < state.viewCount; i++) {
+    state.layerViews[i].pose = state.views[i].pose;
+    state.layerViews[i].fov = state.views[i].fov;
 
     float viewMatrix[16];
     float projection[16];
 
-    if (flags & XR_VIEW_STATE_ORIENTATION_VALID_BIT) {
-      mat4_fromQuat(viewMatrix, &views[i].pose.orientation.x);
+    if (state.viewState.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT) {
+      mat4_fromQuat(viewMatrix, &state.views[i].pose.orientation.x);
     } else {
       mat4_identity(viewMatrix);
     }
 
-    if (flags & XR_VIEW_STATE_POSITION_VALID_BIT) {
-      memcpy(viewMatrix + 12, &views[i].pose.position.x, 3 * sizeof(float));
+    if (state.viewState.viewStateFlags & XR_VIEW_STATE_POSITION_VALID_BIT) {
+      memcpy(viewMatrix + 12, &state.views[i].pose.position.x, 3 * sizeof(float));
     }
 
     mat4_invert(viewMatrix);
     lovrPassSetViewMatrix(state.pass, i, viewMatrix);
 
-    if (flags != 0) {
-      XrFovf* fov = &views[i].fov;
+    if (state.viewState.viewStateFlags != 0) {
+      XrFovf* fov = &state.views[i].fov;
       mat4_fov(projection, -fov->angleLeft, fov->angleRight, fov->angleUp, -fov->angleDown, state.clipNear, state.clipFar);
       lovrPassSetProjection(state.pass, i, projection);
     }
@@ -3910,31 +3917,6 @@ static bool updateViewSize(void) {
   }
 
   return true;
-}
-
-static XrViewStateFlags locateViews(XrView views[4], uint32_t* count) {
-  if (state.frameState.predictedDisplayTime <= 0) {
-    return 0;
-  }
-
-  XrViewLocateInfo viewLocateInfo = {
-    .type = XR_TYPE_VIEW_LOCATE_INFO,
-    .viewConfigurationType = state.viewConfiguration,
-    .displayTime = state.frameState.predictedDisplayTime,
-    .space = state.referenceSpace
-  };
-
-  for (uint32_t i = 0; i < 4; i++) {
-    views[i].type = XR_TYPE_VIEW;
-    views[i].next = NULL;
-  }
-
-  XrViewState viewState = { .type = XR_TYPE_VIEW_STATE };
-  if (XR_FAILED(xrLocateViews(state.session, &viewLocateInfo, &viewState, state.viewCount, count, views))) {
-    return 0;
-  }
-
-  return viewState.viewStateFlags;
 }
 
 static bool createSwapchains(void) {
