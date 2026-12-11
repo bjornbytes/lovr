@@ -49,6 +49,7 @@ int main(int argc, char** argv) {
     lua_pushcfunction(L, luax_getstack);
     int status = luax_loadbufferx(L, (const char*) etc_boot_lua, etc_boot_lua_len, "@boot.lua", NULL);
     if (status != 0 || lua_pcall(L, 0, 1, -2)) {
+      os_open_console();
       fprintf(stderr, "%s\n", lua_tostring(L, -1));
       os_destroy();
       return 1;
