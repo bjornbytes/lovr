@@ -277,70 +277,76 @@ typedef struct {
 static atomic_uint ref;
 
 static struct {
-  HeadsetConfig config;
-  Simulator simulator;
   XrInstance instance;
   XrSystemId system;
   XrInstanceProperties instanceProperties;
   XrSystemProperties systemProperties;
+  XrDebugUtilsMessengerEXT messenger;
   XrViewConfigurationType viewConfiguration;
   uint32_t viewCount;
-  XrSession session;
-  XrSessionState sessionState;
-  XrSpace referenceSpace;
-  float* refreshRates;
-  uint32_t refreshRateCount;
-  bool hdr;
   XrEnvironmentBlendMode* blendModes;
   XrEnvironmentBlendMode blendMode;
   uint32_t blendModeCount;
+  XrActionSet actionSet;
+  XrAction actions[MAX_ACTIONS];
+  XrPath actionFilters[MAX_DEVICES];
+
+  XrSession session;
+  XrSessionState sessionState;
+  XrFrameState frameState;
+  XrSpace referenceSpace;
   XrSpace spaces[MAX_DEVICES];
-  TextureFormat depthFormat;
+  XrTime lastDisplayTime;
+  XrTime epoch;
+  bool waited;
+  bool began;
+  bool mounted;
+  bool mainSessionVisible;
+
+  uint32_t width;
+  uint32_t height;
+  float clipNear;
+  float clipFar;
+  float* refreshRates;
+  uint32_t refreshRateCount;
+  FoveationLevel foveationLevel;
+  FoveationMode foveationMode;
+  float foveationOffsets[4];
+  bool foveationDynamic;
+  bool maskDirty;
+  Mesh* mask;
+
   Pass* pass;
   Swapchain swapchains[3];
   XrCompositionLayerProjection layer;
   XrCompositionLayerProjectionView layerViews[4];
   XrCompositionLayerDepthInfoKHR depthInfo[4];
-  XrCompositionLayerPassthroughFB passthroughLayer;
   union {
     XrCompositionLayerBaseHeader header;
     XrCompositionLayerCubeKHR cube;
     XrCompositionLayerEquirectKHR equirect;
     XrCompositionLayerEquirect2KHR equirect2;
   } background;
+  XrCompositionLayerPassthroughFB passthroughLayer;
+  XrPassthroughLayerFB passthroughLayerHandle;
+  XrPassthroughFB passthrough;
+  bool passthroughActive;
   Layer* layers[MAX_LAYERS];
   uint32_t layerCount;
   bool showMainLayer;
-  bool maskDirty;
-  Mesh* mask;
-  XrFrameState frameState;
-  XrTime lastDisplayTime;
-  XrTime epoch;
-  uint32_t width;
-  uint32_t height;
-  float clipNear;
-  float clipFar;
-  bool waited;
-  bool began;
-  XrActionSet actionSet;
-  XrAction actions[MAX_ACTIONS];
-  XrPath actionFilters[MAX_DEVICES];
+  TextureFormat depthFormat;
+  bool hdr;
+
   XrHandTrackerEXT handTrackers[2];
   XrBodyTrackerBD bodyTracker;
+
   XrRenderModelIdEXT* modelKeys;
   RenderModel* models;
   uint32_t modelCount;
   mtx_t modelLock;
-  FoveationLevel foveationLevel;
-  bool foveationDynamic;
-  FoveationMode foveationMode;
-  float foveationOffsets[4];
-  XrPassthroughFB passthrough;
-  XrPassthroughLayerFB passthroughLayerHandle;
-  bool passthroughActive;
-  bool mounted;
-  bool mainSessionVisible;
-  XrDebugUtilsMessengerEXT messenger;
+
+  Simulator simulator;
+  HeadsetConfig config;
   xr_extensions extensions;
 } state;
 
