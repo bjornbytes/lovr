@@ -81,8 +81,10 @@ static int nextEvent(lua_State* L) {
       return 1;
 
     case EVENT_RESIZE:
-      lua_pushinteger(L, event.data.resize.width);
-      lua_pushinteger(L, event.data.resize.height);
+      lua_pushnumber(L, event.data.resize.width);
+      lua_pushnumber(L, event.data.resize.height);
+      lua_pushnumber(L, event.data.resize.depth);
+      luax_pushenum(L, DisplayType, event.data.resize.display);
       return 3;
 
     case EVENT_KEYPRESSED:

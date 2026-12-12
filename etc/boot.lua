@@ -51,6 +51,12 @@ local conf = {
     compressedfoveation = false,
     submitdepth = true,
     overlay = false,
+    window = {
+      width = 0,
+      height = 0,
+      depth = 0,
+      fullscreen = true
+    },
     origin = 'floor',
     controllerskeleton = 'controller',
     extensions = nil
@@ -174,7 +180,8 @@ function lovr.boot()
   end
 
   if lovr.headset and (not conf.headset or conf.headset.start) then
-    lovr.headset.start()
+    local ok, message = lovr.headset.start()
+    if not ok then lovr.log('Failed to start headset: ' .. message, 'warn', 'XR') end
   end
 
   if not ok and failure then

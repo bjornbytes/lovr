@@ -20,6 +20,7 @@ StringEntry lovrHeadsetOrigin[] = {
   [ORIGIN_FLOOR] = ENTRY("floor"),
   [ORIGIN_BOUNDS] = ENTRY("bounds"),
   [ORIGIN_WORLD] = ENTRY("world"),
+  [ORIGIN_WINDOW] = ENTRY("window"),
   { 0 }
 };
 
@@ -161,6 +162,7 @@ static int l_lovrHeadsetGetFeatures(lua_State* L) {
   lua_pushboolean(L, features.proximity), lua_setfield(L, -2, "proximity");
   lua_pushboolean(L, features.refreshRate), lua_setfield(L, -2, "refreshRate");
   lua_pushboolean(L, features.viveTrackers), lua_setfield(L, -2, "viveTrackers");
+  lua_pushboolean(L, features.window), lua_setfield(L, -2, "window");
   return 1;
 }
 
@@ -227,6 +229,17 @@ static int l_lovrHeadsetIsVisible(lua_State* L) {
   lua_pushboolean(L, visible);
   lua_pushboolean(L, main);
   return 2;
+}
+
+static int l_lovrHeadsetIsFullscreen(lua_State* L) {
+  lua_pushboolean(L, lovrHeadsetIsFullscreen());
+  return 1;
+}
+
+static int l_lovrHeadsetSetFullscreen(lua_State* L) {
+  bool fullscreen = lua_toboolean(L, 1);
+  lovrHeadsetSetFullscreen(fullscreen);
+  return 1;
 }
 
 static int l_lovrHeadsetIsFocused(lua_State* L) {
@@ -426,6 +439,36 @@ static int l_lovrHeadsetSetClipDistance(lua_State* L) {
   float clipFar = luax_checkfloat(L, 2);
   lovrHeadsetSetClipDistance(clipNear, clipFar);
   return 0;
+}
+
+static int l_lovrHeadsetGetWindowWidth(lua_State* L) {
+  float width, height, depth;
+  luax_assert(L, lovrHeadsetGetWindowDimensions(&width, &height, &depth));
+  lua_pushnumber(L, width);
+  return 1;
+}
+
+static int l_lovrHeadsetGetWindowHeight(lua_State* L) {
+  float width, height, depth;
+  luax_assert(L, lovrHeadsetGetWindowDimensions(&width, &height, &depth));
+  lua_pushnumber(L, height);
+  return 1;
+}
+
+static int l_lovrHeadsetGetWindowDepth(lua_State* L) {
+  float width, height, depth;
+  luax_assert(L, lovrHeadsetGetWindowDimensions(&width, &height, &depth));
+  lua_pushnumber(L, depth);
+  return 1;
+}
+
+static int l_lovrHeadsetGetWindowDimensions(lua_State* L) {
+  float width, height, depth;
+  luax_assert(L, lovrHeadsetGetWindowDimensions(&width, &height, &depth));
+  lua_pushnumber(L, width);
+  lua_pushnumber(L, height);
+  lua_pushnumber(L, depth);
+  return 3;
 }
 
 static int l_lovrHeadsetGetBoundsWidth(lua_State* L) {
@@ -1111,6 +1154,8 @@ static const luaL_Reg lovrHeadset[] = {
   { "stop", l_lovrHeadsetStop },
   { "isActive", l_lovrHeadsetIsActive },
   { "isVisible", l_lovrHeadsetIsVisible },
+  { "isFullscreen", l_lovrHeadsetIsFullscreen },
+  { "setFullscreen", l_lovrHeadsetSetFullscreen },
   { "isFocused", l_lovrHeadsetIsFocused },
   { "isMounted", l_lovrHeadsetIsMounted },
   { "pollEvents", l_lovrHeadsetPollEvents },
@@ -1133,6 +1178,10 @@ static const luaL_Reg lovrHeadset[] = {
   { "getViewAngles", l_lovrHeadsetGetViewAngles },
   { "getClipDistance", l_lovrHeadsetGetClipDistance },
   { "setClipDistance", l_lovrHeadsetSetClipDistance },
+  { "getWindowWidth", l_lovrHeadsetGetWindowWidth },
+  { "getWindowHeight", l_lovrHeadsetGetWindowHeight },
+  { "getWindowDepth", l_lovrHeadsetGetWindowDepth },
+  { "getWindowDimensions", l_lovrHeadsetGetWindowDimensions },
   { "getBoundsWidth", l_lovrHeadsetGetBoundsWidth },
   { "getBoundsDepth", l_lovrHeadsetGetBoundsDepth },
   { "getBoundsDimensions", l_lovrHeadsetGetBoundsDimensions },
@@ -1195,6 +1244,7 @@ int luaopen_lovr_headset(lua_State* L) {
     .submitDepth = true,
     .overlay = false,
     .overlayOrder = 0,
+    .window.fullscreen = true,
     .origin = ORIGIN_FLOOR,
     .controllerSkeleton = SKELETON_CONTROLLER
   };
@@ -1242,6 +1292,26 @@ int luaopen_lovr_headset(lua_State* L) {
       lua_getfield(L, -1, "overlay");
       config.overlay = lua_toboolean(L, -1);
       config.overlayOrder = lua_type(L, -1) == LUA_TNUMBER ? luax_optu32(L, -1, 0) : 0;
+      lua_pop(L, 1);
+
+      lua_getfield(L, -1, "window");
+      if (lua_istable(L, -1)) {
+        lua_getfield(L, -1, "width");
+        config.window.width = luax_optfloat(L, -1, 0.);
+        lua_pop(L, 1);
+
+        lua_getfield(L, -1, "height");
+        config.window.height = luax_optfloat(L, -1, 0.);
+        lua_pop(L, 1);
+
+        lua_getfield(L, -1, "depth");
+        config.window.depth = luax_optfloat(L, -1, 0.);
+        lua_pop(L, 1);
+
+        lua_getfield(L, -1, "fullscreen");
+        config.window.fullscreen = lua_isnil(L, -1) ? true : lua_toboolean(L, -1);
+        lua_pop(L, 1);
+      }
       lua_pop(L, 1);
 
       lua_getfield(L, -1, "seated");
