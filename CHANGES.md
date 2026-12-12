@@ -37,6 +37,7 @@ dev
 - Add support for the `KHR_materials_emissive_strength` glTF extension.
 - Add support for glTF models with sparse accessors.
 - Add `lovr.headset.getDepthTexture` and `lovr.headset.getFoveationTexture`.
+- Add `t.headset.origin`, `lovr.headset.getOrigin`, and `lovr.headset.getOriginPose`.
 
 ### Change
 
@@ -78,6 +79,8 @@ dev
 - Deprecate `lovr.headset.getDeltaTime` (use `lovr.timer.getDelta`).
 - Deprecate `gpuTime` and `submitTime` fields of `Pass:getStats` (use `lovr.graphics.getTiming`).
 - Deprecate builtin shader flags except for `alphaCutoff`, `normalMap`, and `vertexTangents`.
+- Deprecate `t.headset.seated` and `lovr.headset.isSeated` (use `t.headset.origin` / `lovr.headset.getOrigin`).
+- Deprecated `floor` device (use `lovr.headset.getOriginPose` with `bounds` origin).
 
 ### Remove
 
