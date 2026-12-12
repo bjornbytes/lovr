@@ -91,6 +91,14 @@ var headset = {
     return false;
   },
 
+  lovrHeadsetIsFullscreen() {
+    return true;
+  },
+
+  lovrHeadsetSetFullscreen(fullscreen) {
+    //
+  },
+
   lovrHeadsetIsFocused() {
     return false;
   },
@@ -191,6 +199,12 @@ var headset = {
   lovrHeadsetSetClipDistance(near, far) {
     state.clipNear = near;
     state.clipFar = far;
+  },
+
+  lovrHeadsetGetWindowDimensions(width, height, depth) {
+    HEAPF32[width >> 2] = 0;
+    HEAPF32[height >> 2] = 0;
+    HEAPF32[depth >> 2] = 0;
   },
 
   lovrHeadsetGetBoundsDimensions(width, height) {
