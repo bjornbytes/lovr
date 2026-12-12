@@ -22,9 +22,16 @@ typedef enum {
   SKELETON_NATURAL
 } ControllerSkeletonMode;
 
+typedef enum {
+  ORIGIN_LOCAL,
+  ORIGIN_FLOOR,
+  ORIGIN_BOUNDS,
+  ORIGIN_WORLD,
+  MAX_ORIGINS
+} HeadsetOrigin;
+
 typedef struct {
   bool debug;
-  bool seated;
   bool stencil;
   bool antialias;
   bool hdr;
@@ -34,6 +41,7 @@ typedef struct {
   bool submitDepth;
   bool overlay;
   uint32_t overlayOrder;
+  HeadsetOrigin origin;
   ControllerSkeletonMode controllerSkeleton;
   uint32_t extensionCount;
   char* extensions;
@@ -164,7 +172,9 @@ bool lovrHeadsetIsConnected(void);
 const char* lovrHeadsetGetName(void);
 const char* lovrHeadsetGetDriver(void);
 void lovrHeadsetGetFeatures(HeadsetFeatures* features);
-bool lovrHeadsetIsSeated(void);
+HeadsetOrigin lovrHeadsetGetOrigin(void);
+bool lovrHeadsetGetOriginPose(HeadsetOrigin origin, float position[3], float orientation[4]);
+bool lovrHeadsetGetWorldKey(uint8_t id[16]);
 bool lovrHeadsetStart(void);
 void lovrHeadsetStop(void);
 bool lovrHeadsetIsActive(void);

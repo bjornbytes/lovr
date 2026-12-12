@@ -15,6 +15,14 @@ StringEntry lovrControllerSkeletonMode[] = {
   { 0 }
 };
 
+StringEntry lovrHeadsetOrigin[] = {
+  [ORIGIN_LOCAL] = ENTRY("local"),
+  [ORIGIN_FLOOR] = ENTRY("floor"),
+  [ORIGIN_BOUNDS] = ENTRY("bounds"),
+  [ORIGIN_WORLD] = ENTRY("world"),
+  { 0 }
+};
+
 StringEntry lovrFoveationLevel[] = {
   [FOVEATION_NONE] = ENTRY("none"),
   [FOVEATION_LOW] = ENTRY("low"),
@@ -156,8 +164,46 @@ static int l_lovrHeadsetGetFeatures(lua_State* L) {
   return 1;
 }
 
-static int l_lovrHeadsetIsSeated(lua_State* L) {
-  lua_pushboolean(L, lovrHeadsetIsSeated());
+static int l_lovrHeadsetGetOrigin(lua_State* L) {
+  luax_pushenum(L, HeadsetOrigin, lovrHeadsetGetOrigin());
+  return 1;
+}
+
+static int l_lovrHeadsetGetOriginPose(lua_State* L) {
+  HeadsetOrigin origin = luax_checkenum(L, 1, HeadsetOrigin, NULL);
+  float position[3], orientation[4], angle, ax, ay, az;
+  if (lovrHeadsetGetOriginPose(origin, position, orientation)) {
+    quat_getAngleAxis(orientation, &angle, &ax, &ay, &az);
+    lua_pushnumber(L, position[0]);
+    lua_pushnumber(L, position[1]);
+    lua_pushnumber(L, position[2]);
+    lua_pushnumber(L, angle);
+    lua_pushnumber(L, ax);
+    lua_pushnumber(L, ay);
+    lua_pushnumber(L, az);
+  } else {
+    for (int i = 0; i < 7; i++) {
+      lua_pushnumber(L, 0.);
+    }
+  }
+  return 7;
+}
+
+static int l_lovrHeadsetGetWorldKey(lua_State* L) {
+  uint8_t id[16];
+  if (!lovrHeadsetGetWorldKey(id)) {
+    lua_pushnil(L);
+  } else {
+    luaL_Buffer buffer;
+    luaL_buffinit(L, &buffer);
+    for (int i = 0; i < 16; i++) {
+      for (int j = 0; j < 2; j++) {
+        uint8_t nibble = j == 0 ? (id[i] >> 4) : (id[i] & 0xf);
+        luaL_addchar(&buffer, nibble >= 0xa ? 'a' + nibble - 0xa : '0' + nibble);
+      }
+    }
+    luaL_pushresult(&buffer);
+  }
   return 1;
 }
 
@@ -1036,6 +1082,11 @@ static int l_lovrHeadsetGetHands(lua_State* L) {
 
 // Deprecated
 
+static int l_lovrHeadsetIsSeated(lua_State* L) {
+  lua_pushboolean(L, lovrHeadsetGetOrigin() == ORIGIN_LOCAL);
+  return 1;
+}
+
 static int l_lovrHeadsetGetDeltaTime(lua_State* L) {
   double dt = lovrHeadsetGetDeltaTime();
   lua_pushnumber(L, dt == 0. ? lovrTimerGetDelta() : dt);
@@ -1053,7 +1104,9 @@ static const luaL_Reg lovrHeadset[] = {
   { "getName", l_lovrHeadsetGetName },
   { "getDriver", l_lovrHeadsetGetDriver },
   { "getFeatures", l_lovrHeadsetGetFeatures },
-  { "isSeated", l_lovrHeadsetIsSeated },
+  { "getOrigin", l_lovrHeadsetGetOrigin },
+  { "getOriginPose", l_lovrHeadsetGetOriginPose },
+  { "getWorldKey", l_lovrHeadsetGetWorldKey },
   { "start", l_lovrHeadsetStart },
   { "stop", l_lovrHeadsetStop },
   { "isActive", l_lovrHeadsetIsActive },
@@ -1118,6 +1171,7 @@ static const luaL_Reg lovrHeadset[] = {
   { "getHands", l_lovrHeadsetGetHands },
 
   // Deprecated
+  { "isSeated", l_lovrHeadsetIsSeated },
   { "getDeltaTime", l_lovrHeadsetGetDeltaTime },
   { "getTime", l_lovrHeadsetGetTime },
 
@@ -1132,7 +1186,6 @@ int luaopen_lovr_headset(lua_State* L) {
   luax_registertype(L, Layer);
 
   HeadsetConfig config = {
-    .seated = false,
     .stencil = false,
     .antialias = true,
     .hdr = false,
@@ -1142,6 +1195,7 @@ int luaopen_lovr_headset(lua_State* L) {
     .submitDepth = true,
     .overlay = false,
     .overlayOrder = 0,
+    .origin = ORIGIN_FLOOR,
     .controllerSkeleton = SKELETON_CONTROLLER
   };
 
@@ -1151,10 +1205,6 @@ int luaopen_lovr_headset(lua_State* L) {
     if (lua_istable(L, -1)) {
       lua_getfield(L, -1, "debug");
       config.debug = lua_toboolean(L, -1);
-      lua_pop(L, 1);
-
-      lua_getfield(L, -1, "seated");
-      config.seated = lua_toboolean(L, -1);
       lua_pop(L, 1);
 
       lua_getfield(L, -1, "stencil");
@@ -1193,6 +1243,11 @@ int luaopen_lovr_headset(lua_State* L) {
       config.overlay = lua_toboolean(L, -1);
       config.overlayOrder = lua_type(L, -1) == LUA_TNUMBER ? luax_optu32(L, -1, 0) : 0;
       lua_pop(L, 1);
+
+      lua_getfield(L, -1, "seated");
+      lua_getfield(L, -2, "origin");
+      config.origin = lua_toboolean(L, -2) ? ORIGIN_LOCAL : luax_checkenum(L, -1, HeadsetOrigin, "floor");
+      lua_pop(L, 2);
 
       lua_getfield(L, -1, "controllerskeleton");
       if (!lua_isnil(L, -1)) config.controllerSkeleton = luax_checkenum(L, -1, ControllerSkeletonMode, NULL);
