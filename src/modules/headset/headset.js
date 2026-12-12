@@ -53,7 +53,15 @@ var headset = {
     // TODO
   },
 
-  lovrHeadsetIsSeated() {
+  lovrHeadsetGetOrigin() {
+    return 1;
+  },
+
+  lovrHeadsetGetOriginPose(origin, position, orientation) {
+    return false;
+  },
+
+  lovrHeadsetGetWorldKey(id) {
     return false;
   },
 
