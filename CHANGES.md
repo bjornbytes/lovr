@@ -39,6 +39,8 @@ dev
 - Add `lovr.headset.getDepthTexture` and `lovr.headset.getFoveationTexture`.
 - Add `t.headset.origin`, `lovr.headset.getOrigin`, and `lovr.headset.getOriginPose`.
 - Add `lovr.headset.getWorldKey` and `lovr.relocate` event.
+- Add `t.headset.window` and `lovr.headset.getWindowWidth/Height/Depth/Dimensions`.
+- Add `lovr.headset.is/setFullscreen`.
 
 ### Change
 

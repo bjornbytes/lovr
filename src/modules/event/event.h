@@ -58,8 +58,10 @@ typedef struct {
 } MountEvent;
 
 typedef struct {
-  uint32_t width;
-  uint32_t height;
+  float width;
+  float height;
+  float depth;
+  DisplayType display;
 } ResizeEvent;
 
 typedef struct {

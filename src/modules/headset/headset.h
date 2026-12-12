@@ -27,6 +27,7 @@ typedef enum {
   ORIGIN_FLOOR,
   ORIGIN_BOUNDS,
   ORIGIN_WORLD,
+  ORIGIN_WINDOW,
   MAX_ORIGINS
 } HeadsetOrigin;
 
@@ -41,6 +42,12 @@ typedef struct {
   bool submitDepth;
   bool overlay;
   uint32_t overlayOrder;
+  struct {
+    float width;
+    float height;
+    float depth;
+    bool fullscreen;
+  } window;
   HeadsetOrigin origin;
   ControllerSkeletonMode controllerSkeleton;
   uint32_t extensionCount;
@@ -71,6 +78,7 @@ typedef struct {
   bool proximity;
   bool refreshRate;
   bool viveTrackers;
+  bool window;
 } HeadsetFeatures;
 
 typedef enum {
@@ -179,6 +187,8 @@ bool lovrHeadsetStart(void);
 void lovrHeadsetStop(void);
 bool lovrHeadsetIsActive(void);
 bool lovrHeadsetIsVisible(bool* main);
+bool lovrHeadsetIsFullscreen(void);
+void lovrHeadsetSetFullscreen(bool fullscreen);
 bool lovrHeadsetIsFocused(void);
 bool lovrHeadsetIsMounted(void);
 bool lovrHeadsetPollEvents(void);
@@ -200,6 +210,7 @@ bool lovrHeadsetGetViewPose(uint32_t view, float* position, float* orientation);
 bool lovrHeadsetGetViewAngles(uint32_t view, float* left, float* right, float* up, float* down);
 void lovrHeadsetGetClipDistance(float* clipNear, float* clipFar);
 void lovrHeadsetSetClipDistance(float clipNear, float clipFar);
+bool lovrHeadsetGetWindowDimensions(float* width, float* height, float* depth);
 void lovrHeadsetGetBoundsDimensions(float* width, float* depth);
 bool lovrHeadsetGetPose(Device device, float* position, float* orientation);
 bool lovrHeadsetGetVelocity(Device device, float* velocity, float* angularVelocity);

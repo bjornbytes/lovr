@@ -7018,8 +7018,10 @@ void lovrPassReset(Pass* pass) {
     }
   }
 
-  lovrPassSetViewport(pass, (float[6]) { 0.f, 0.f, (float) pass->width, (float) pass->height, 0.f, 1.f });
-  lovrPassSetScissor(pass, (uint32_t[4]) { 0, 0, pass->width, pass->height });
+  if (pass->width > 0 && pass->height > 0) {
+    lovrPassSetViewport(pass, (float[6]) { 0.f, 0.f, (float) pass->width, (float) pass->height, 0.f, 1.f });
+    lovrPassSetScissor(pass, (uint32_t[4]) { 0, 0, pass->width, pass->height });
+  }
 
   pass->sampler = NULL;
 }
@@ -10324,7 +10326,8 @@ static void onResize(uint32_t width, uint32_t height) {
   lovrEventPush((Event) {
     .type = EVENT_RESIZE,
     .data.resize.width = width * os_window_get_pixel_density(),
-    .data.resize.height = height * os_window_get_pixel_density()
+    .data.resize.height = height * os_window_get_pixel_density(),
+    .data.resize.display = DISPLAY_WINDOW
   });
 
   state.resized = true;
