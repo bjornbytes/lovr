@@ -47,6 +47,7 @@ extern StringEntry lovrFilterMode[];
 extern StringEntry lovrFoveationLevel[];
 extern StringEntry lovrHandPose[];
 extern StringEntry lovrHeadsetDriver[];
+extern StringEntry lovrHeadsetOrigin[];
 extern StringEntry lovrHorizontalAlign[];
 extern StringEntry lovrJointType[];
 extern StringEntry lovrKeyboardKey[];

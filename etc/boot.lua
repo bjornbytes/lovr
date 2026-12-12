@@ -43,7 +43,6 @@ local conf = {
     connect = true,
     start = true,
     debug = false,
-    seated = false,
     stencil = false,
     antialias = true,
     hdr = false,
@@ -52,6 +51,7 @@ local conf = {
     compressedfoveation = false,
     submitdepth = true,
     overlay = false,
+    origin = 'floor',
     controllerskeleton = 'controller',
     extensions = nil
   },

@@ -296,7 +296,8 @@ static struct {
   XrSession session;
   XrSessionState sessionState;
   XrFrameState frameState;
-  XrSpace referenceSpace;
+  XrSpace origin;
+  XrSpace origins[MAX_ORIGINS];
   XrSpace spaces[MAX_DEVICES];
   XrTime lastDisplayTime;
   XrTime epoch;
@@ -366,7 +367,7 @@ static bool hasExtension(XrExtensionProperties* extensions, uint32_t count, cons
 static XrTime getCurrentXrTime(void);
 static bool updateViewSize(void);
 static bool createSwapchains(void);
-static bool createReferenceSpace(XrTime time);
+static bool createFloorSpace(XrTime time);
 static XrAction getPoseActionForDevice(Device device);
 static XrHandTrackerEXT getHandTracker(Device device);
 static XrBodyTrackerBD getBodyTracker(void);
@@ -383,7 +384,7 @@ bool lovrHeadsetInit(HeadsetConfig* config) {
   state.config = *config;
 
   if (!state.simulator.initialized) {
-    if (!state.config.seated) {
+    if (state.config.origin != ORIGIN_LOCAL) {
       state.simulator.poses[DEVICE_HEAD][1] = 1.7f;
     }
 
@@ -1013,8 +1014,17 @@ void lovrHeadsetGetFeatures(HeadsetFeatures* features) {
   features->viveTrackers = state.extensions.viveTrackers;
 }
 
-bool lovrHeadsetIsSeated(void) {
-  return state.config.seated;
+HeadsetOrigin lovrHeadsetGetOrigin(void) {
+  return state.config.origin;
+}
+
+bool lovrHeadsetGetOriginPose(HeadsetOrigin origin, float position[3], float orientation[4]) {
+  if (!state.origins[origin]) return false;
+  XrSpaceLocation location = { .type = XR_TYPE_SPACE_LOCATION };
+  xrLocateSpace(state.origins[origin], state.origin, state.frameState.predictedDisplayTime, &location);
+  memcpy(position, &location.pose.position, 3 * sizeof(float));
+  memcpy(orientation, &location.pose.orientation, 4 * sizeof(float));
+  return location.locationFlags & (XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);
 }
 
 bool lovrHeadsetStart(void) {
@@ -1105,15 +1115,25 @@ bool lovrHeadsetStart(void) {
     referenceSpaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
     XRG(xrCreateReferenceSpace(state.session, &referenceSpaceInfo, &state.spaces[DEVICE_HEAD]), "xrCreateReferenceSpace", stop);
 
-    // Floor (may not be supported, which is okay)
-    referenceSpaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_STAGE;
-    if (XR_FAILED(xrCreateReferenceSpace(state.session, &referenceSpaceInfo, &state.spaces[DEVICE_FLOOR]))) {
-      state.spaces[DEVICE_FLOOR] = XR_NULL_HANDLE;
-    }
+    // Local origin
+    referenceSpaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+    XRG(xrCreateReferenceSpace(state.session, &referenceSpaceInfo, &state.origins[ORIGIN_LOCAL]), "xrCreateReferenceSpace", stop);
 
-    if (!createReferenceSpace(getCurrentXrTime())) {
+    // Stage origin (may not be supported)
+    referenceSpaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_STAGE;
+    xrCreateReferenceSpace(state.session, &referenceSpaceInfo, &state.origins[ORIGIN_BOUNDS]);
+    state.spaces[DEVICE_FLOOR] = state.origins[ORIGIN_BOUNDS]; // Deprecated
+
+    // Floorigin (emulated when necessary)
+    if (state.extensions.localFloor) {
+      referenceSpaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR_EXT;
+      XRG(xrCreateReferenceSpace(state.session, &referenceSpaceInfo, &state.origins[ORIGIN_FLOOR]), "xrCreateReferenceSpace", stop);
+    } else if (!createFloorSpace(getCurrentXrTime())) {
       goto stop;
     }
+
+    if (!state.origins[state.config.origin]) state.config.origin = ORIGIN_FLOOR;
+    state.origin = state.origins[state.config.origin];
 
     // Action spaces
     XrActionSpaceCreateInfo actionSpaceInfo = {
@@ -1345,8 +1365,11 @@ void lovrHeadsetStop(void) {
     }
   }
 
-  if (state.referenceSpace) xrDestroySpace(state.referenceSpace);
-  state.referenceSpace = XR_NULL_HANDLE;
+  for (size_t i = 0; i < COUNTOF(state.origins); i++) {
+    if (state.origins[i]) xrDestroySpace(state.origins[i]);
+    state.origins[i] = XR_NULL_HANDLE;
+  }
+  state.origin = XR_NULL_HANDLE;
 
   if (state.session) xrDestroySession(state.session);
   state.sessionState = XR_SESSION_STATE_UNKNOWN;
@@ -1434,10 +1457,11 @@ bool lovrHeadsetPollEvents(void) {
       }
       case XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING: {
         XrEventDataReferenceSpaceChangePending* event = (XrEventDataReferenceSpaceChangePending*) &e;
+        if (!state.extensions.localFloor && (event->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL || event->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_STAGE)) {
+          createFloorSpace(event->changeTime);
+        }
+
         if (event->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL) {
-          if (!createReferenceSpace(event->changeTime)) {
-            return false;
-          }
           lovrEventPush((Event) { .type = EVENT_RECENTER });
         }
         break;
@@ -1544,7 +1568,7 @@ bool lovrHeadsetUpdate(void) {
     .type = XR_TYPE_VIEW_LOCATE_INFO,
     .viewConfigurationType = state.viewConfiguration,
     .displayTime = state.frameState.predictedDisplayTime,
-    .space = state.referenceSpace
+    .space = state.origin
   };
 
   for (uint32_t i = 0; i < state.viewCount; i++) {
@@ -2040,7 +2064,7 @@ bool lovrHeadsetGetPose(Device device, float* position, float* orientation) {
 
       XrHandJointsLocateInfoEXT info = {
         .type = XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT,
-        .baseSpace = state.referenceSpace,
+        .baseSpace = state.origin,
         .time = state.frameState.predictedDisplayTime
       };
 
@@ -2066,7 +2090,7 @@ bool lovrHeadsetGetPose(Device device, float* position, float* orientation) {
   }
 
   XrSpaceLocation location = { .type = XR_TYPE_SPACE_LOCATION };
-  xrLocateSpace(state.spaces[device], state.referenceSpace, state.frameState.predictedDisplayTime, &location);
+  xrLocateSpace(state.spaces[device], state.origin, state.frameState.predictedDisplayTime, &location);
   memcpy(orientation, &location.pose.orientation, 4 * sizeof(float));
   memcpy(position, &location.pose.position, 3 * sizeof(float));
   return location.locationFlags & (XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);
@@ -2079,7 +2103,7 @@ bool lovrHeadsetGetVelocity(Device device, float* linearVelocity, float* angular
 
   XrSpaceVelocity velocity = { .type = XR_TYPE_SPACE_VELOCITY };
   XrSpaceLocation location = { .type = XR_TYPE_SPACE_LOCATION, .next = &velocity };
-  xrLocateSpace(state.spaces[device], state.referenceSpace, state.frameState.predictedDisplayTime, &location);
+  xrLocateSpace(state.spaces[device], state.origin, state.frameState.predictedDisplayTime, &location);
   memcpy(linearVelocity, &velocity.linearVelocity, 3 * sizeof(float));
   memcpy(angularVelocity, &velocity.angularVelocity, 3 * sizeof(float));
   return velocity.velocityFlags & (XR_SPACE_VELOCITY_LINEAR_VALID_BIT | XR_SPACE_VELOCITY_ANGULAR_VALID_BIT);
@@ -2284,7 +2308,7 @@ bool lovrHeadsetGetSkeleton(Device device, float* poses, SkeletonSource* source)
 
     XrBodyJointsLocateInfoBD locateInfo = {
       .type = XR_TYPE_BODY_JOINTS_LOCATE_INFO_BD,
-      .baseSpace = state.referenceSpace,
+      .baseSpace = state.origin,
       .time = state.frameState.predictedDisplayTime
     };
 
@@ -2328,7 +2352,7 @@ bool lovrHeadsetGetSkeleton(Device device, float* poses, SkeletonSource* source)
 
   XrHandJointsLocateInfoEXT info = {
     .type = XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT,
-    .baseSpace = state.referenceSpace,
+    .baseSpace = state.origin,
     .time = state.frameState.predictedDisplayTime
   };
 
@@ -2760,7 +2784,7 @@ bool lovrHeadsetGetModelPose(Model* model, float* position, float* orientation) 
 
       RenderModel* renderModel = &state.models[i];
       XrSpaceLocation location = { .type = XR_TYPE_SPACE_LOCATION };
-      xrLocateSpace(renderModel->space, state.referenceSpace, state.frameState.predictedDisplayTime, &location);
+      xrLocateSpace(renderModel->space, state.origin, state.frameState.predictedDisplayTime, &location);
       memcpy(orientation, &location.pose.orientation, 4 * sizeof(float));
       memcpy(position, &location.pose.position, 3 * sizeof(float));
       mtx_unlock(&state.modelLock);
@@ -3263,7 +3287,7 @@ bool lovrHeadsetSubmit(void) {
     // Background layer
     if (state.swapchains[SWAPCHAIN_BACKGROUND].handle) {
       layers[info.layerCount++] = (const XrCompositionLayerBaseHeader*) &state.background.header;
-      state.background.header.space = state.referenceSpace;
+      state.background.header.space = state.origin;
       lovrSwapchainRelease(&state.swapchains[SWAPCHAIN_BACKGROUND]);
     }
 
@@ -3294,7 +3318,7 @@ bool lovrHeadsetSubmit(void) {
         state.layer.layerFlags = 0;
       }
 
-      state.layer.space = state.referenceSpace;
+      state.layer.space = state.origin;
 
       layers[info.layerCount++] = (const XrCompositionLayerBaseHeader*) &state.layer;
     }
@@ -3304,7 +3328,7 @@ bool lovrHeadsetSubmit(void) {
       Layer* layer = state.layers[i];
 
       layers[info.layerCount++] = (const XrCompositionLayerBaseHeader*) &layer->header;
-      layer->header.space = layer->origin >= MAX_DEVICES ? state.referenceSpace : state.spaces[layer->origin];
+      layer->header.space = layer->origin >= MAX_DEVICES ? state.origin : state.spaces[layer->origin];
       lovrSwapchainRelease(&layer->swapchain);
 
       // Stereo layers require 2 composition layers (gr?).  We make a temporary copy of the layer's
@@ -3996,50 +4020,28 @@ static bool createSwapchains(void) {
   return true;
 }
 
-static bool createReferenceSpace(XrTime time) {
-  if (time <= 0) {
-    return false;
-  }
+static bool createFloorSpace(XrTime time) {
+  XrSpaceLocation location = { .type = XR_TYPE_SPACE_LOCATION };
 
-  XrReferenceSpaceCreateInfo info = {
+  XrReferenceSpaceCreateInfo spaceInfo = {
     .type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
-    .poseInReferenceSpace = { { 0.f, 0.f, 0.f, 1.f }, { 0.f, 0.f, 0.f } }
+    .referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL,
+    .poseInReferenceSpace.orientation.w = 1.f,
+    .poseInReferenceSpace.position.y = -1.7f
   };
 
-  // Reference space doesn't need to be recreated for seated experiences (those always use local
-  // space), or when local-floor is supported.  Otherwise, vertical offset must be re-measured.
-  if (state.referenceSpace && (state.extensions.localFloor || state.config.seated)) {
-    return true;
-  }
-
-  if (state.config.seated) {
-    info.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
-  } else if (state.extensions.localFloor) {
-    info.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL_FLOOR_EXT;
-  } else if (state.spaces[DEVICE_FLOOR]) {
-    XrSpace local;
-    info.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
-    XR(xrCreateReferenceSpace(state.session, &info, &local), "xrCreateReferenceSpace");
-
-    XrSpaceLocation location = { .type = XR_TYPE_SPACE_LOCATION };
-    XR(xrLocateSpace(state.spaces[DEVICE_FLOOR], local, time, &location), "xrLocateSpace");
-    xrDestroySpace(local);
-
+  if (state.origins[ORIGIN_BOUNDS]) {
+    XR(xrLocateSpace(state.origins[ORIGIN_BOUNDS], state.origins[ORIGIN_LOCAL], time, &location), "xrLocateSpace");
     if (location.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) {
-      info.poseInReferenceSpace.position.y = location.pose.position.y;
-    } else {
-      info.poseInReferenceSpace.position.y = -1.7f;
+      spaceInfo.poseInReferenceSpace.position.y = location.pose.position.y;
     }
-  } else {
-    info.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
-    info.poseInReferenceSpace.position.y = -1.7f;
   }
 
-  if (state.referenceSpace) {
-    xrDestroySpace(state.referenceSpace);
-  }
-
-  XR(xrCreateReferenceSpace(state.session, &info, &state.referenceSpace), "xrCreateReferenceSpace");
+  XrSpace space;
+  XR(xrCreateReferenceSpace(state.session, &spaceInfo, &space), "xrCreateReferenceSpace");
+  if (state.origins[ORIGIN_FLOOR]) xrDestroySpace(state.origins[ORIGIN_FLOOR]);
+  state.origins[ORIGIN_FLOOR] = space;
+  state.origin = state.origins[state.config.origin];
   return true;
 }
 
