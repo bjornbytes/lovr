@@ -38,6 +38,7 @@ dev
 - Add support for glTF models with sparse accessors.
 - Add `lovr.headset.getDepthTexture` and `lovr.headset.getFoveationTexture`.
 - Add `t.headset.origin`, `lovr.headset.getOrigin`, and `lovr.headset.getOriginPose`.
+- Add `lovr.headset.getWorldKey` and `lovr.relocate` event.
 
 ### Change
 

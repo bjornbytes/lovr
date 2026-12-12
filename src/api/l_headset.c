@@ -19,6 +19,7 @@ StringEntry lovrHeadsetOrigin[] = {
   [ORIGIN_LOCAL] = ENTRY("local"),
   [ORIGIN_FLOOR] = ENTRY("floor"),
   [ORIGIN_BOUNDS] = ENTRY("bounds"),
+  [ORIGIN_WORLD] = ENTRY("world"),
   { 0 }
 };
 
@@ -186,6 +187,22 @@ static int l_lovrHeadsetGetOriginPose(lua_State* L) {
     }
   }
   return 7;
+}
+
+static int l_lovrHeadsetGetOriginId(lua_State* L) {
+  uint8_t id[16];
+  if (!lovrHeadsetGetWorldKey(id)) {
+    lua_pushnil(L);
+  } else {
+    luaL_Buffer buffer;
+    luaL_buffinit(L, &buffer);
+    for (int i = 0; i < 16; i++) {
+      luaL_addchar(&buffer, (id[i] >> 8));
+      luaL_addchar(&buffer, id[i] & 0xff);
+    }
+    luaL_pushresult(&buffer);
+  }
+  return 1;
 }
 
 static int l_lovrHeadsetStart(lua_State* L) {
