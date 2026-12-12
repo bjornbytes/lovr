@@ -81,7 +81,7 @@ dev
 - Deprecate `gpuTime` and `submitTime` fields of `Pass:getStats` (use `lovr.graphics.getTiming`).
 - Deprecate builtin shader flags except for `alphaCutoff`, `normalMap`, and `vertexTangents`.
 - Deprecate `t.headset.seated` and `lovr.headset.isSeated` (use `t.headset.origin` / `lovr.headset.getOrigin`).
-- Deprecated `floor` device (use `lovr.headset.getOriginPose` with `bounds` origin).
+- Deprecate `floor` device (use `lovr.headset.getOriginPose` with `bounds` origin).
 
 ### Remove
 
