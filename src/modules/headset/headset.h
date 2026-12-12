@@ -26,6 +26,7 @@ typedef enum {
   ORIGIN_LOCAL,
   ORIGIN_FLOOR,
   ORIGIN_BOUNDS,
+  ORIGIN_WORLD,
   MAX_ORIGINS
 } HeadsetOrigin;
 
@@ -173,6 +174,7 @@ const char* lovrHeadsetGetDriver(void);
 void lovrHeadsetGetFeatures(HeadsetFeatures* features);
 HeadsetOrigin lovrHeadsetGetOrigin(void);
 bool lovrHeadsetGetOriginPose(HeadsetOrigin origin, float position[3], float orientation[4]);
+bool lovrHeadsetGetWorldKey(uint8_t id[16]);
 bool lovrHeadsetStart(void);
 void lovrHeadsetStop(void);
 bool lovrHeadsetIsActive(void);

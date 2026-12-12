@@ -145,7 +145,8 @@ uintptr_t gpu_vk_get_queue(uint32_t* queueFamilyIndex, uint32_t* queueIndex);
   X(xrGetPassthroughPreferencesMETA)\
   X(xrGetRecommendedLayerResolutionMETA)\
   X(xrEnumerateColorSpacesSONY)\
-  X(xrGetFoveationEyeTrackedStateMETA)
+  X(xrGetFoveationEyeTrackedStateMETA)\
+  X(xrGetStationaryReferenceSpaceGenerationIdEXT)
 
 #define XR_DECLARE(fn) static PFN_##fn fn;
 #define XR_LOAD(fn) xrGetInstanceProcAddr(state.instance, #fn, (PFN_xrVoidFunction*) &fn);
@@ -272,6 +273,7 @@ typedef struct {
   bool visibilityMask;
   bool viveTrackers;
   bool vulkanSwapchainInfo;
+  bool world;
 } xr_extensions;
 
 static atomic_uint ref;
@@ -500,6 +502,7 @@ bool lovrHeadsetConnect(void) {
     { "XR_EXT_local_floor", &state.extensions.localFloor, true },
     { "XR_EXT_palm_pose", &state.extensions.palmPose, true },
     { "XR_EXT_render_model", &state.extensions.renderModel, true },
+    { "XR_EXT_stationary_reference_space", &state.extensions.world, true },
     { "XR_EXT_user_presence", &state.extensions.presence, true },
     { "XR_EXT_uuid", &state.extensions.uuid, true },
     { "XR_EXT_view_configuration_views_change", &state.extensions.resize, true },
@@ -1027,6 +1030,15 @@ bool lovrHeadsetGetOriginPose(HeadsetOrigin origin, float position[3], float ori
   return location.locationFlags & (XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);
 }
 
+bool lovrHeadsetGetWorldKey(uint8_t id[16]) {
+  if (!state.session || !state.extensions.world) return false;
+  XrStationaryReferenceSpaceGenerationIdGetInfoEXT info = { .type = XR_TYPE_STATIONARY_REFERENCE_SPACE_GENERATION_ID_GET_INFO_EXT };
+  XrStationaryReferenceSpaceGenerationIdResultEXT data = { .type = XR_TYPE_STATIONARY_REFERENCE_SPACE_GENERATION_ID_RESULT_EXT };
+  if (XR_FAILED(xrGetStationaryReferenceSpaceGenerationIdEXT(state.session, &info, &data))) return false;
+  memcpy(id, &data.generationId, 16);
+  return true;
+}
+
 bool lovrHeadsetStart(void) {
   if (!lovrHeadsetIsConnected()) {
     return lovrSetError("not connected");
@@ -1130,6 +1142,12 @@ bool lovrHeadsetStart(void) {
       XRG(xrCreateReferenceSpace(state.session, &referenceSpaceInfo, &state.origins[ORIGIN_FLOOR]), "xrCreateReferenceSpace", stop);
     } else if (!createFloorSpace(getCurrentXrTime())) {
       goto stop;
+    }
+
+    // World origin (may not be supported)
+    if (state.extensions.world) {
+      referenceSpaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_STATIONARY_EXT;
+      xrCreateReferenceSpace(state.session, &referenceSpaceInfo, &state.origins[ORIGIN_WORLD]);
     }
 
     if (!state.origins[state.config.origin]) state.config.origin = ORIGIN_FLOOR;
@@ -1463,6 +1481,8 @@ bool lovrHeadsetPollEvents(void) {
 
         if (event->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL) {
           lovrEventPush((Event) { .type = EVENT_RECENTER });
+        } else if (event->referenceSpaceType == XR_REFERENCE_SPACE_TYPE_STATIONARY_EXT) {
+          lovrEventPush((Event) { .type = EVENT_RELOCATE });
         }
         break;
       }
