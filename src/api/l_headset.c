@@ -189,7 +189,7 @@ static int l_lovrHeadsetGetOriginPose(lua_State* L) {
   return 7;
 }
 
-static int l_lovrHeadsetGetOriginId(lua_State* L) {
+static int l_lovrHeadsetGetWorldKey(lua_State* L) {
   uint8_t id[16];
   if (!lovrHeadsetGetWorldKey(id)) {
     lua_pushnil(L);
@@ -197,8 +197,10 @@ static int l_lovrHeadsetGetOriginId(lua_State* L) {
     luaL_Buffer buffer;
     luaL_buffinit(L, &buffer);
     for (int i = 0; i < 16; i++) {
-      luaL_addchar(&buffer, (id[i] >> 8));
-      luaL_addchar(&buffer, id[i] & 0xff);
+      for (int j = 0; j < 2; j++) {
+        uint8_t nibble = j == 0 ? (id[i] >> 4) : (id[i] & 0xf);
+        luaL_addchar(&buffer, nibble >= 0xa ? 'a' + nibble - 0xa : '0' + nibble);
+      }
     }
     luaL_pushresult(&buffer);
   }
@@ -1104,6 +1106,7 @@ static const luaL_Reg lovrHeadset[] = {
   { "getFeatures", l_lovrHeadsetGetFeatures },
   { "getOrigin", l_lovrHeadsetGetOrigin },
   { "getOriginPose", l_lovrHeadsetGetOriginPose },
+  { "getWorldKey", l_lovrHeadsetGetWorldKey },
   { "start", l_lovrHeadsetStart },
   { "stop", l_lovrHeadsetStop },
   { "isActive", l_lovrHeadsetIsActive },
