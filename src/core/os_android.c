@@ -258,7 +258,7 @@ static jstring getPermissionName(os_permission permission) {
   const char* name;
   switch (permission) {
     case OS_PERMISSION_AUDIO_CAPTURE: name = "android.permission.RECORD_AUDIO"; break;
-    case OS_PERMISSION_HAND_TRACKING: name = "android.permission.HAND_TRACKING"; break;
+    case OS_PERMISSION_HAND_TRACKING: name = "org.khronos.openxr.permission.ACCESS_DETAILED_HAND_DATA"; break;
     case OS_PERMISSION_EYE_TRACKING: name = "android.permission.EYE_TRACKING_FINE"; break;
     case OS_PERMISSION_BODY_TRACKING: name = "android.permission.BODY_TRACKING"; break;
     case OS_PERMISSION_SCAN: name = "android.permission.SCENE_UNDERSTANDING_COARSE"; break;

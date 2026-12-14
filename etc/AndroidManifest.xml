@@ -32,6 +32,7 @@
   <!-- Khronos/Generic -->
   <uses-permission android:name="org.khronos.openxr.permission.OPENXR"/>
   <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM"/>
+  <uses-permission android:name="org.khronos.openxr.permission.ACCESS_DETAILED_HAND_DATA"/>
   <queries>
     <provider android:name="org.khronos.openxr.runtime_broker" android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker"/>
   </queries>
