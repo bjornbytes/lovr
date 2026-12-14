@@ -135,7 +135,11 @@ typedef enum {
 } os_button_action;
 
 typedef enum {
-  OS_PERMISSION_AUDIO_CAPTURE
+  OS_PERMISSION_AUDIO_CAPTURE,
+  OS_PERMISSION_HAND_TRACKING,
+  OS_PERMISSION_EYE_TRACKING,
+  OS_PERMISSION_BODY_TRACKING,
+  OS_PERMISSION_SCAN
 } os_permission;
 
 typedef void fn_quit(void);

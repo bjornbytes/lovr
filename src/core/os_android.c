@@ -254,31 +254,44 @@ JNIEXPORT void JNICALL JNI(LOVR_JAVA_PACKAGE, Activity_lovrPermissionEvent)(JNIE
   }
 }
 
-bool os_has_permission(os_permission permission) {
-  if (permission == OS_PERMISSION_AUDIO_CAPTURE) {
-    jclass Context = (*state.jni)->FindClass(state.jni, "android/content/Context");
-    jmethodID checkSelfPermission = (*state.jni)->GetMethodID(state.jni, Context, "checkSelfPermission", "(Ljava/lang/String;)I");
-    jstring name = (*state.jni)->NewStringUTF(state.jni, "android.permission.RECORD_AUDIO");
-    jint result = (*state.jni)->CallIntMethod(state.jni, state.app->activity->clazz, checkSelfPermission, name);
-    return result == 0; // PERMISSION_GRANTED
+static jstring getPermissionName(os_permission permission) {
+  const char* name;
+  switch (permission) {
+    case OS_PERMISSION_AUDIO_CAPTURE: name = "android.permission.RECORD_AUDIO"; break;
+    case OS_PERMISSION_HAND_TRACKING: name = "android.permission.HAND_TRACKING"; break;
+    case OS_PERMISSION_EYE_TRACKING: name = "android.permission.EYE_TRACKING_FINE"; break;
+    case OS_PERMISSION_BODY_TRACKING: name = "android.permission.BODY_TRACKING"; break;
+    case OS_PERMISSION_SCAN: name = "android.permission.SCENE_UNDERSTANDING_COARSE"; break;
+    default: return NULL;
   }
 
-  return true;
+  return (*state.jni)->NewStringUTF(state.jni, name);
 }
 
-void os_request_permission(os_permission permission) {
-  if (permission == OS_PERMISSION_AUDIO_CAPTURE) {
-    jobject activity = state.app->activity->clazz;
-    jclass class = (*state.jni)->GetObjectClass(state.jni, activity);
-    jmethodID requestAudioCapturePermission = (*state.jni)->GetMethodID(state.jni, class, "requestAudioCapturePermission", "()V");
-    if (!requestAudioCapturePermission) {
-      (*state.jni)->DeleteLocalRef(state.jni, class);
-      if (state.onPermissionEvent) state.onPermissionEvent(OS_PERMISSION_AUDIO_CAPTURE, false);
-      return;
-    }
+bool os_has_permission(os_permission type) {
+  jstring name = getPermissionName(type);
+  if (!name) return true;
 
-    (*state.jni)->CallVoidMethod(state.jni, activity, requestAudioCapturePermission);
-  }
+  jclass Context = (*state.jni)->FindClass(state.jni, "android/content/Context");
+  jmethodID checkSelfPermission = (*state.jni)->GetMethodID(state.jni, Context, "checkSelfPermission", "(Ljava/lang/String;)I");
+  jint result = (*state.jni)->CallIntMethod(state.jni, state.app->activity->clazz, checkSelfPermission, name);
+
+  return result == 0; // PERMISSION_GRANTED
+}
+
+void os_request_permission(os_permission type) {
+  jstring name = getPermissionName(type);
+  if (!name) return;
+
+  jclass String = (*state.jni)->FindClass(state.jni, "java/lang/String");
+  jobjectArray permissions = (*state.jni)->NewObjectArray(state.jni, 1, String, NULL);
+  (*state.jni)->SetObjectArrayElement(state.jni, permissions, 0, name);
+
+  jobject activity = state.app->activity->clazz;
+  jclass Activity = (*state.jni)->GetObjectClass(state.jni, activity);
+  jmethodID requestPermission = (*state.jni)->GetMethodID(state.jni, Activity, "requestPermissions", "([Ljava/lang/String;I)V");
+
+  (*state.jni)->CallVoidMethod(state.jni, activity, requestPermission, permissions, 0);
 }
 
 const char* os_get_clipboard_text(void) {

@@ -11,7 +11,11 @@ typedef enum {
 } MouseMode;
 
 typedef enum {
-  PERMISSION_AUDIO_CAPTURE
+  PERMISSION_AUDIO_CAPTURE,
+  PERMISSION_HAND_TRACKING,
+  PERMISSION_EYE_TRACKING,
+  PERMISSION_BODY_TRACKING,
+  PERMISSION_SCAN
 } Permission;
 
 bool lovrSystemInit(void);

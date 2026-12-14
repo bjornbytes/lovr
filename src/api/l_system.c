@@ -119,6 +119,10 @@ StringEntry lovrMouseMode[] = {
 
 StringEntry lovrPermission[] = {
   [PERMISSION_AUDIO_CAPTURE] = ENTRY("audiocapture"),
+  [PERMISSION_HAND_TRACKING] = ENTRY("handtracking"),
+  [PERMISSION_EYE_TRACKING] = ENTRY("eyetracking"),
+  [PERMISSION_BODY_TRACKING] = ENTRY("bodytracking"),
+  [PERMISSION_SCAN] = ENTRY("scan"),
   { 0 }
 };
 

@@ -1,9 +1,7 @@
 package @ANDROID_PACKAGE@;
 
-import android.Manifest;
 import android.app.NativeActivity;
 import android.content.pm.PackageManager;
-import android.os.Build;
 
 public class Activity extends NativeActivity {
   static {
@@ -15,18 +13,18 @@ public class Activity extends NativeActivity {
 
   @Override
   public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-    if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-      lovrPermissionEvent(0, true);
-    } else {
-      lovrPermissionEvent(0, false);
-    }
-  }
+    if (permissions.length == 0) return;
 
-  private void requestAudioCapturePermission() {
-    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-      requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, 1);
-    } else {
-      lovrPermissionEvent(0, true);
+    int permission;
+    switch (permissions[0]) {
+      case "android.permission.RECORD_AUDIO": permission = 0; break;
+      case "android.permission.HAND_TRACKING": permission = 1; break;
+      case "android.permission.EYE_TRACKING_FINE": permission = 2; break;
+      case "android.permission.BODY_TRACKING": permission = 3; break;
+      case "android.permission.SCENE_UNDERSTANDING_COARSE": permission = 4; break;
+      default: return;
     }
+
+    lovrPermissionEvent(permission, grantResults[0] == PackageManager.PERMISSION_GRANTED);
   }
 }
