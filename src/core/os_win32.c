@@ -155,6 +155,10 @@ void os_sleep(double seconds) {
   Sleep((unsigned int) (seconds * 1000));
 }
 
+bool os_has_permission(os_permission permission) {
+  return true;
+}
+
 void os_request_permission(os_permission permission) {
   //
 }

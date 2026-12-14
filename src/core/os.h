@@ -157,6 +157,7 @@ uint32_t os_get_core_count(void);
 void os_open_console(void);
 double os_get_time(void);
 void os_sleep(double seconds);
+bool os_has_permission(os_permission permission);
 void os_request_permission(os_permission permission);
 const char* os_get_clipboard_text(void);
 void os_set_clipboard_text(const char* text);

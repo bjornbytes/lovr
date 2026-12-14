@@ -258,6 +258,10 @@ void os_sleep(double seconds) {
   emscripten_sleep((unsigned int) (seconds * 1000. + .5));
 }
 
+bool os_has_permission(os_permission permission) {
+  return true;
+}
+
 void os_request_permission(os_permission permission) {
   //
 }

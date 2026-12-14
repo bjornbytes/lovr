@@ -254,6 +254,18 @@ JNIEXPORT void JNICALL JNI(LOVR_JAVA_PACKAGE, Activity_lovrPermissionEvent)(JNIE
   }
 }
 
+bool os_has_permission(os_permission permission) {
+  if (permission == OS_PERMISSION_AUDIO_CAPTURE) {
+    jclass Context = (*state.jni)->FindClass(state.jni, "android/content/Context");
+    jmethodID checkSelfPermission = (*state.jni)->GetMethodID(state.jni, Context, "checkSelfPermission", "(Ljava/lang/String;)I");
+    jstring name = (*state.jni)->NewStringUTF(state.jni, "android.permission.RECORD_AUDIO");
+    jint result = (*state.jni)->CallIntMethod(state.jni, state.app->activity->clazz, checkSelfPermission, name);
+    return result == 0; // PERMISSION_GRANTED
+  }
+
+  return true;
+}
+
 void os_request_permission(os_permission permission) {
   if (permission == OS_PERMISSION_AUDIO_CAPTURE) {
     jobject activity = state.app->activity->clazz;

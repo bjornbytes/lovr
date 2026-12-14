@@ -65,6 +65,21 @@ void os_sleep(double seconds) {
 
 typedef void (^PermissionHandler)(BOOL granted);
 
+bool os_has_permission(os_permission permission) {
+  if (permission == OS_PERMISSION_AUDIO_CAPTURE) {
+    id AVCaptureDevice = cls(AVCaptureDevice);
+
+    // If on old OS without permissions check, permission is implicitly granted
+    if (!class_respondsToSelector(AVCaptureDevice, sel_getUid("authorizationStatusForMediaType:"))) {
+      return true;
+    }
+
+    return msg1(AVAuthorizationStatus, AVCaptureDevice, "authorizationStatusForMediaType:", AVMediaType, AVMediaTypeAudio) == AVAuthorizationStatusAuthorized;
+  }
+
+  return true;
+}
+
 void os_request_permission(os_permission permission) {
   if (permission == OS_PERMISSION_AUDIO_CAPTURE) {
     id AVCaptureDevice = cls(AVCaptureDevice);

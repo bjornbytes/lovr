@@ -41,6 +41,7 @@ dev
 - Add `lovr.headset.getWorldKey` and `lovr.relocate` event.
 - Add `t.headset.window` and `lovr.headset.getWindowWidth/Height/Depth/Dimensions`.
 - Add `lovr.headset.is/setFullscreen`.
+- Add `lovr.system.hasPermission`.
 
 ### Change
 

@@ -162,6 +162,10 @@ uint32_t lovrSystemGetCoreCount(void) {
   return os_get_core_count();
 }
 
+bool lovrSystemHasPermission(Permission permission) {
+  return os_has_permission((os_permission) permission);
+}
+
 void lovrSystemRequestPermission(Permission permission) {
   os_request_permission((os_permission) permission);
 }

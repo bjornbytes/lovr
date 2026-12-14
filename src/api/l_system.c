@@ -137,6 +137,12 @@ static int l_lovrSystemOpenConsole(lua_State* L) {
   return 0;
 }
 
+static int l_lovrSystemHasPermission(lua_State* L) {
+  Permission permission = luax_checkenum(L, 1, Permission, NULL);
+  lua_pushboolean(L, lovrSystemHasPermission(permission));
+  return 1;
+}
+
 static int l_lovrSystemRequestPermission(lua_State* L) {
   Permission permission = luax_checkenum(L, 1, Permission, NULL);
   lovrSystemRequestPermission(permission);
@@ -384,6 +390,7 @@ static const luaL_Reg lovrSystem[] = {
   { "getOS", l_lovrSystemGetOS },
   { "getCoreCount", l_lovrSystemGetCoreCount },
   { "openConsole", l_lovrSystemOpenConsole },
+  { "hasPermission", l_lovrSystemHasPermission },
   { "requestPermission", l_lovrSystemRequestPermission },
   { "openWindow", l_lovrSystemOpenWindow },
   { "isWindowOpen", l_lovrSystemIsWindowOpen },
