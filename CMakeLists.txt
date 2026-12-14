@@ -800,12 +800,10 @@ elseif(ANDROID)
   file(READ ${ANDROID_MANIFEST} ANDROID_MANIFEST_CONTENT)
   string(REGEX MATCH "package=\"([^\"]*)" _ ${ANDROID_MANIFEST_CONTENT})
   set(ANDROID_PACKAGE ${CMAKE_MATCH_1})
+  string(REPLACE "." "/" ANDROID_PACKAGE_PATH ${ANDROID_PACKAGE})
 
-  string(REPLACE "." "_" ANDROID_PACKAGE_C ${ANDROID_PACKAGE})
-  string(REPLACE "." "/" ANDROID_PACKAGE_JAVA ${ANDROID_PACKAGE})
   configure_file(${PROJECT_SOURCE_DIR}/etc/Activity.java ${PROJECT_BINARY_DIR}/Activity.java)
   configure_file(${PROJECT_SOURCE_DIR}/etc/ic_launcher.xml ${PROJECT_BINARY_DIR}/res/drawable/ic_launcher.xml)
-  target_compile_definitions(lovr PRIVATE "LOVR_JAVA_PACKAGE=${ANDROID_PACKAGE_C}")
 
   set(ANDROID_MIN_SDK_VERSION ${ANDROID_NATIVE_API_LEVEL})
   set(ANDROID_TARGET_SDK_VERSION ${ANDROID_MIN_SDK_VERSION} CACHE STRING "The targetSdkVersion to use")
@@ -848,7 +846,7 @@ elseif(ANDROID)
       WORKING_DIRECTORY ${PROJECT_BINARY_DIR}
       COMMAND ${CMAKE_COMMAND} -E copy "${ANDROID_MANIFEST}" AndroidManifest.xml
       COMMAND ${Java_JAVAC_EXECUTABLE} -classpath "${ANDROID_JAR}" -d . Activity.java
-      COMMAND ${ANDROID_TOOLS}/d8 --min-api ${ANDROID_NATIVE_API_LEVEL} --output raw ${ANDROID_PACKAGE_JAVA}/Activity.class
+      COMMAND ${ANDROID_TOOLS}/d8 --min-api ${ANDROID_NATIVE_API_LEVEL} --output raw ${ANDROID_PACKAGE_PATH}/Activity.class
       COMMAND
         ${ANDROID_TOOLS}/aapt
         package -f

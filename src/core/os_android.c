@@ -153,11 +153,23 @@ static int32_t onInputEvent(struct android_app* app, AInputEvent* event) {
   return 1;
 }
 
+JNIEXPORT void JNICALL onPermissionEvent(JNIEnv* jni, jobject activity, jint permission, jboolean granted) {
+  if (state.onPermissionEvent) {
+    state.onPermissionEvent(permission, granted);
+  }
+}
+
+static const JNINativeMethod nativeMethods[] = {
+  { "lovrPermissionEvent", "(IZ)V", onPermissionEvent }
+};
+
 int main(int argc, char** argv);
 
 void android_main(struct android_app* app) {
   state.app = app;
   (*app->activity->vm)->AttachCurrentThread(app->activity->vm, &state.jni, NULL);
+  jclass Activity = (*state.jni)->GetObjectClass(state.jni, app->activity->clazz);
+  (*state.jni)->RegisterNatives(state.jni, Activity, nativeMethods, sizeof(nativeMethods) / sizeof(nativeMethods[0]));
   os_open_console();
   app->onAppCmd = onAppCmd;
   app->onInputEvent = onInputEvent;
@@ -243,15 +255,6 @@ void os_sleep(double seconds) {
   t.tv_sec = seconds;
   t.tv_nsec = (seconds - t.tv_sec) * NS_PER_SEC;
   while (nanosleep(&t, &t));
-}
-
-#define _JNI(PKG, X) Java_ ## PKG ## _ ## X
-#define JNI(PKG, X) _JNI(PKG, X)
-
-JNIEXPORT void JNICALL JNI(LOVR_JAVA_PACKAGE, Activity_lovrPermissionEvent)(JNIEnv* jni, jobject activity, jint permission, jboolean granted) {
-  if (state.onPermissionEvent) {
-    state.onPermissionEvent(permission, granted);
-  }
 }
 
 static jstring getPermissionName(os_permission permission) {
