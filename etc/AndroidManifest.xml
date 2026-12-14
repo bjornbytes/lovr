@@ -33,7 +33,7 @@
   <application android:allowBackup="false" android:label="LÖVR" android:icon="@drawable/ic_launcher" android:extractNativeLibs="false" android:debuggable="true">
     <property android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE" android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED"/>
     <property android:name="android.window.PROPERTY_XR_BOUNDARY_TYPE_RECOMMENDED" android:value="XR_BOUNDARY_TYPE_NO_RECOMMENDATION"/>
-    <uses-native-library android:name="libopenxr.google.so" android:required="true"/>
+    <uses-native-library android:name="libopenxr.google.so" android:required="false"/>
     <meta-data android:name="pvr.app.type" android:value="vr"/> <!-- Pico -->
     <meta-data android:name="com.samsung.android.vr.application.mode" android:value="vr_only"/>
     <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s"/>
