@@ -4,11 +4,6 @@ import android.app.NativeActivity;
 import android.content.pm.PackageManager;
 
 public class Activity extends NativeActivity {
-  static {
-    System.loadLibrary("openxr_loader");
-    System.loadLibrary("lovr");
-  }
-
   protected native void lovrPermissionEvent(int permission, boolean granted);
 
   @Override
