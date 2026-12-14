@@ -5,15 +5,16 @@
 #include <stdatomic.h>
 #include <string.h>
 
-static atomic_uint ref;
-
 enum {
   DOWN = (1 << 0),
   PRESSED = (1 << 1),
   RELEASED = (1 << 2)
 };
 
+static atomic_uint ref;
+
 static struct {
+  PermissionStatus permissions[PERMISSION_COUNT];
   bool keyRepeat;
   uint8_t keyState[OS_KEY_COUNT];
   uint8_t nextKeyState[OS_KEY_COUNT];
@@ -92,6 +93,7 @@ static void onWheelMove(double deltaX, double deltaY) {
 }
 
 static void onPermission(os_permission permission, bool granted) {
+  state.permissions[permission] = granted ? PERMISSION_GRANTED : PERMISSION_DENIED;
   lovrEventPush((Event) {
     .type = EVENT_PERMISSION,
     .data.permission.permission = permission,
@@ -162,12 +164,23 @@ uint32_t lovrSystemGetCoreCount(void) {
   return os_get_core_count();
 }
 
-bool lovrSystemHasPermission(Permission permission) {
-  return os_has_permission((os_permission) permission);
+PermissionStatus lovrSystemGetPermissionStatus(Permission permission) {
+  if (os_has_permission((os_permission) permission)) {
+    return PERMISSION_GRANTED;
+  } else {
+    return state.permissions[permission];
+  }
 }
 
-void lovrSystemRequestPermission(Permission permission) {
-  os_request_permission((os_permission) permission);
+bool lovrSystemRequestPermission(Permission permission) {
+  if (os_has_permission((os_permission) permission)) {
+    state.permissions[permission] = PERMISSION_GRANTED;
+    return false;
+  } else {
+    state.permissions[permission] = PERMISSION_PENDING;
+    os_request_permission((os_permission) permission);
+    return true;
+  }
 }
 
 bool lovrSystemOpenWindow(os_window_config* window) {

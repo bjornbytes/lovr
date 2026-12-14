@@ -143,14 +143,39 @@ static int l_lovrSystemOpenConsole(lua_State* L) {
 
 static int l_lovrSystemHasPermission(lua_State* L) {
   Permission permission = luax_checkenum(L, 1, Permission, NULL);
-  lua_pushboolean(L, lovrSystemHasPermission(permission));
+  PermissionStatus status = lovrSystemGetPermissionStatus(permission);
+  lua_pushboolean(L, status == PERMISSION_GRANTED);
+  return 1;
+}
+
+static bool luax_pollpermission(void** context, bool* ready) {
+  *ready = lovrSystemGetPermissionStatus((Permission) (uintptr_t) *context) != PERMISSION_PENDING;
+  return true;
+}
+
+static bool luax_waitpermission(void** context) {
+  while (lovrSystemGetPermissionStatus((Permission) (uintptr_t) *context) == PERMISSION_PENDING) {
+    os_sleep(.001);
+  }
+  return true;
+}
+
+static int luax_pushpermission(lua_State* L, bool success, void* context) {
+  lua_pushboolean(L, lovrSystemGetPermissionStatus((Permission) (uintptr_t) context) == PERMISSION_GRANTED);
   return 1;
 }
 
 static int l_lovrSystemRequestPermission(lua_State* L) {
   Permission permission = luax_checkenum(L, 1, Permission, NULL);
-  lovrSystemRequestPermission(permission);
-  return 0;
+  if (!luax_getthreaddata(L)) {
+    lovrSystemRequestPermission(permission);
+    return 0;
+  } else if (lovrSystemRequestPermission(permission)) {
+    return luax_yieldpoll(L, luax_pollpermission, luax_waitpermission, luax_pushpermission, (void*) (uintptr_t) permission);
+  } else {
+    lua_pushboolean(L, true);
+    return 1;
+  }
 }
 
 static int l_lovrSystemOpenWindow(lua_State* L) {
