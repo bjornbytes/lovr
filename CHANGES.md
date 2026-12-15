@@ -65,7 +65,6 @@ dev
 - Change `lovr.graphics.newMaterial` to also take a `Texture` or an `Image`.
 - Change `uvShift` and `uvScale` material properties to be named `quad`.
 - Change `ModelData` node accessors to return transforms in global space by default.
-- Change `t.headset.mask` to be `false` by default.
 - Change `lovr.filesystem` methods to work with absolute paths (instead of treating them as virtual paths).
 - Change `lovr.filesystem.getSource` to always return an absolute path.
 - Change `glow`, `alphaCutoff`, and `normalMap` shader flags to be enabled automatically as needed.
@@ -97,6 +96,7 @@ dev
 - Remove `World:get/setAngularDamping` (previously deprecated).
 - Remove `World:is/setSleepingAllowed` (previously deprecated).
 - Remove `World:get/setStepCount` (previously deprecated).
+- Remove `t.headset.mask` (use `lovr.headset.getMask`).
 
 v0.19.1 - 2026-11-10
 ---
