@@ -174,8 +174,11 @@ function lovr.errhand(message)
       h = height - padding - rowY
     }
 
-    scrollSource(sourceScroll)
-    ensureVariableVisible()
+    if frame then
+      scrollSource(sourceScroll)
+      ensureVariableVisible()
+    end
+
     dirty = true
   end
 
@@ -457,14 +460,6 @@ function lovr.errhand(message)
     })
   end
 
-  local index = 1
-
-  while index < #stack and stack[index].what == 'C' or (stack[index].short_src and stack[index].short_src:match('^%[vector%]')) do
-    index = index + 1
-  end
-
-  setLevel(index)
-
   if lovr.audio then lovr.audio.stop() end
 
   lovr.system.setKeyRepeat(true)
@@ -486,6 +481,14 @@ function lovr.errhand(message)
   end
 
   relayout()
+
+  local index = 1
+
+  while index < #stack and (stack[index].what == 'C' or (stack[index].short_src and stack[index].short_src:match('^%[vector%]'))) do
+    index = index + 1
+  end
+
+  setLevel(index)
 
   return function()
     lovr.timer.step()
