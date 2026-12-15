@@ -497,6 +497,7 @@ if(LOVR_ENABLE_GRAPHICS)
         message(FATAL_ERROR "Need glslangValidator installed or LOVR_USE_GLSLANG enabled")
       endif()
     endif()
+    set(PBR_GLSL "${PROJECT_SOURCE_DIR}/etc/shaders/pbr.glsl")
     set(LOVR_GLSL "${PROJECT_SOURCE_DIR}/etc/shaders/lovr.glsl")
     file(GLOB shader_files "etc/shaders/*.${ARGV0}")
     foreach(shader_file ${shader_files})
@@ -504,13 +505,12 @@ if(LOVR_ENABLE_GRAPHICS)
       string(REPLACE ".${ARGV0}" "" shader ${shader})
       add_custom_command(
         OUTPUT ${shader_file}.h
-        DEPENDS ${shader_file} ${LOVR_GLSL}
+        DEPENDS ${shader_file} ${LOVR_GLSL} ${PBR_GLSL}
         COMMAND
           ${GLSLANG_VALIDATOR}
           --quiet
           $<$<CONFIG:Debug>:-gVS>
           --target-env vulkan1.1
-          -I../etc/shaders
           $<$<BOOL:${LOVR_USE_WEBGPU}>:-DWEBGPU>
           --vn lovr_shader_${shader}_${ARGV0}
           -o ${shader_file}.h

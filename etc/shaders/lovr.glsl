@@ -247,7 +247,7 @@ vec3 tonemap(vec3 x) {
   return (x * (a * x + b)) / (x * (c * x + d) + e);
 }
 
-#include <pbr.glsl>
+#include "pbr.glsl"
 
 #endif
 
