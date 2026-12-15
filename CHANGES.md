@@ -42,6 +42,7 @@ dev
 - Add `t.headset.window` and `lovr.headset.getWindowWidth/Height/Depth/Dimensions`.
 - Add `lovr.headset.is/setFullscreen`.
 - Add `lovr.system.hasPermission`.
+- Add `handtracking`, `eyetracking`, `bodytracking`, and `anchortracking` `Permission`s.
 
 ### Change
 
@@ -71,6 +72,7 @@ dev
 - Change `lovr.quit` and `lovr.event.quit` to take a `DisplayType`.
 - Change `lovr.math.gammaToLinear` and `lovr.math.linearToGamma` to also take vectors.
 - Change `Pass:roundrect` border radius to accept a table for per-corner radii.
+- Change `lovr.system.requestPermission` to be async in tasks.
 
 ### Fix
 
