@@ -153,14 +153,39 @@ static int32_t onInputEvent(struct android_app* app, AInputEvent* event) {
   return 1;
 }
 
-JNIEXPORT void JNICALL onPermissionEvent(JNIEnv* jni, jobject activity, jint permission, jboolean granted) {
-  if (state.onPermissionEvent) {
-    state.onPermissionEvent(permission, granted);
+static const char* permissionNames[OS_PERMISSION_COUNT][3] = {
+  [OS_PERMISSION_AUDIO_CAPTURE] = { "android.permission.RECORD_AUDIO" },
+  [OS_PERMISSION_HAND_TRACKING] = { "org.khronos.openxr.permission.ACCESS_DETAILED_HAND_DATA", "android.permission.HAND_TRACKING", "com.oculus.permission.HAND_TRACKING" },
+  [OS_PERMISSION_EYE_TRACKING] = { "android.permission.EYE_TRACKING_FINE", "com.oculus.permission.EYE_TRACKING" },
+  [OS_PERMISSION_BODY_TRACKING] = { "android.permission.BODY_TRACKING", "com.oculus.permission.BODY_TRACKING" },
+  [OS_PERMISSION_SCAN] = { "android.permission.SCENE_UNDERSTANDING_COARSE", "com.oculus.permission.USE_SCENE" }
+};
+
+#define PERMISSION_GRANTED 0
+
+JNIEXPORT void JNICALL onRequestPermissionsResult(JNIEnv* jni, jobject activity, jint code, jobjectArray jpermissions, jintArray jresults) {
+  if (!state.onPermissionEvent) return;
+
+  size_t count = (*jni)->GetArrayLength(jni, jpermissions);
+  if (count == 0) return;
+
+  os_permission permission = (os_permission) code;
+  if (permission >= OS_PERMISSION_COUNT) return;
+
+  jint* results = (*jni)->GetIntArrayElements(jni, jresults, NULL);
+
+  bool granted = false;
+  for (size_t i = 0; i < count; i++) {
+    granted |= results[i] == PERMISSION_GRANTED;
   }
+
+  (*jni)->ReleaseIntArrayElements(jni, jresults, results, 0);
+
+  state.onPermissionEvent(permission, granted);
 }
 
 static const JNINativeMethod nativeMethods[] = {
-  { "lovrPermissionEvent", "(IZ)V", onPermissionEvent }
+  { "onRequestPermissionsResult", "(I[Ljava/lang/String;[I)V", onRequestPermissionsResult }
 };
 
 int main(int argc, char** argv);
@@ -257,44 +282,53 @@ void os_sleep(double seconds) {
   while (nanosleep(&t, &t));
 }
 
-static jstring getPermissionName(os_permission permission) {
-  const char* name;
-  switch (permission) {
-    case OS_PERMISSION_AUDIO_CAPTURE: name = "android.permission.RECORD_AUDIO"; break;
-    case OS_PERMISSION_HAND_TRACKING: name = "org.khronos.openxr.permission.ACCESS_DETAILED_HAND_DATA"; break;
-    case OS_PERMISSION_EYE_TRACKING: name = "android.permission.EYE_TRACKING_FINE"; break;
-    case OS_PERMISSION_BODY_TRACKING: name = "android.permission.BODY_TRACKING"; break;
-    case OS_PERMISSION_SCAN: name = "android.permission.SCENE_UNDERSTANDING_COARSE"; break;
-    default: return NULL;
-  }
-
-  return (*state.jni)->NewStringUTF(state.jni, name);
-}
-
 bool os_has_permission(os_permission type) {
-  jstring name = getPermissionName(type);
-  if (!name) return true;
-
   jclass Context = (*state.jni)->FindClass(state.jni, "android/content/Context");
   jmethodID checkSelfPermission = (*state.jni)->GetMethodID(state.jni, Context, "checkSelfPermission", "(Ljava/lang/String;)I");
-  jint result = (*state.jni)->CallIntMethod(state.jni, state.app->activity->clazz, checkSelfPermission, name);
 
-  return result == 0; // PERMISSION_GRANTED
+  for (size_t i = 0; i < sizeof(permissionNames[type]) / sizeof(permissionNames[type][0]); i++) {
+    if (permissionNames[type][i]) {
+      jstring permission = (*state.jni)->NewStringUTF(state.jni, permissionNames[type][i]);
+      jint result = (*state.jni)->CallIntMethod(state.jni, state.app->activity->clazz, checkSelfPermission, permission);
+      if (result == PERMISSION_GRANTED) return true;
+    }
+  }
+
+  return false;
 }
 
 void os_request_permission(os_permission type) {
-  jstring name = getPermissionName(type);
-  if (!name) return;
+  if (!state.onPermissionEvent) {
+    return;
+  }
+
+  size_t count = 0;
+
+  for (size_t i = 0; i < sizeof(permissionNames[type]) / sizeof(permissionNames[type][0]); i++) {
+    if (permissionNames[type][i]) {
+      count++;
+    } else {
+      break;
+    }
+  }
+
+  if (count == 0) {
+    state.onPermissionEvent(type, true);
+    return;
+  }
 
   jclass String = (*state.jni)->FindClass(state.jni, "java/lang/String");
-  jobjectArray permissions = (*state.jni)->NewObjectArray(state.jni, 1, String, NULL);
-  (*state.jni)->SetObjectArrayElement(state.jni, permissions, 0, name);
+  jobjectArray permissions = (*state.jni)->NewObjectArray(state.jni, count, String, NULL);
+
+  for (size_t i = 0; i < count; i++) {
+    (*state.jni)->SetObjectArrayElement(state.jni, permissions, i, (*state.jni)->NewStringUTF(state.jni, permissionNames[type][i]));
+  }
 
   jobject activity = state.app->activity->clazz;
   jclass Activity = (*state.jni)->GetObjectClass(state.jni, activity);
   jmethodID requestPermission = (*state.jni)->GetMethodID(state.jni, Activity, "requestPermissions", "([Ljava/lang/String;I)V");
 
-  (*state.jni)->CallVoidMethod(state.jni, activity, requestPermission, permissions, 0);
+  (*state.jni)->CallVoidMethod(state.jni, activity, requestPermission, permissions, (jint) type);
 }
 
 const char* os_get_clipboard_text(void) {
