@@ -122,7 +122,7 @@ StringEntry lovrPermission[] = {
   [PERMISSION_HAND_TRACKING] = ENTRY("handtracking"),
   [PERMISSION_EYE_TRACKING] = ENTRY("eyetracking"),
   [PERMISSION_BODY_TRACKING] = ENTRY("bodytracking"),
-  [PERMISSION_SCAN] = ENTRY("scan"),
+  [PERMISSION_ANCHOR_TRACKING] = ENTRY("anchortracking"),
   { 0 }
 };
 

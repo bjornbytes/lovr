@@ -158,7 +158,7 @@ static const char* permissionNames[OS_PERMISSION_COUNT][3] = {
   [OS_PERMISSION_HAND_TRACKING] = { "org.khronos.openxr.permission.ACCESS_DETAILED_HAND_DATA", "android.permission.HAND_TRACKING", "com.oculus.permission.HAND_TRACKING" },
   [OS_PERMISSION_EYE_TRACKING] = { "android.permission.EYE_TRACKING_FINE", "com.oculus.permission.EYE_TRACKING" },
   [OS_PERMISSION_BODY_TRACKING] = { "android.permission.BODY_TRACKING", "com.oculus.permission.BODY_TRACKING" },
-  [OS_PERMISSION_SCAN] = { "android.permission.SCENE_UNDERSTANDING_COARSE", "com.oculus.permission.USE_SCENE" }
+  [OS_PERMISSION_ANCHOR_TRACKING] = { "android.permission.SCENE_UNDERSTANDING_COARSE", "com.oculus.permission.USE_SCENE" }
 };
 
 #define PERMISSION_GRANTED 0
