@@ -17,7 +17,7 @@
 #define STR_EQ(k, s) !strncmp(k.data, s, k.length)
 #define NOM(t) nomToken(t)
 #define NOM_U32(j, t) nomU32(j + (t++)->start)
-#define NOM_STR(j, t) (gltfString) { (char* )j + t->start, t->end - t->start }; t++
+#define NOM_STR(j, t) (gltfString) { (char*) j + t->start, t->end - t->start }; t++
 #define NOM_BOOL(j, t) (*(j + (t++)->start) == 't')
 #define NOM_FLOAT(j, t) atof(j + (t++)->start)
 

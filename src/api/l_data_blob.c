@@ -46,7 +46,7 @@ static int l_lovrBlobGetString(lua_State* L) {
   luax_check(L, (size_t) count * sizeof(T) <= blob->size - (size_t) offset, "Byte range overflows the size of the Blob");\
   for (lua_Integer i = 0; i < count; i++) {\
     T value;\
-    memcpy(&value, (char*)blob->data + offset + i * sizeof(T), sizeof(T));\
+    memcpy(&value, (char*) blob->data + offset + i * sizeof(T), sizeof(T));\
     lua_pushnumber(L, (lua_Number) value);\
   }\
   return count;
@@ -72,13 +72,13 @@ static int l_lovrBlobGetF64(lua_State* L) { l_lovrBlobGet(L, double); }
     for (int i = 0; i < count; i++) {\
       lua_rawgeti(L, 3, i + 1);\
       T value = (T) lua_tonumber(L, -1);\
-      memcpy((char*)blob->data + offset + i * sizeof(T), &value, sizeof(T));\
+      memcpy((char*) blob->data + offset + i * sizeof(T), &value, sizeof(T));\
       lua_pop(L, 1);\
     }\
   } else {\
     for (int i = 0; i < count; i++) {\
       T value = (T) luaL_checknumber(L, i + 3);\
-      memcpy((char*)blob->data + offset + i * sizeof(T), &value, sizeof(T));\
+      memcpy((char*) blob->data + offset + i * sizeof(T), &value, sizeof(T));\
     }\
   }\
   return 0;
@@ -113,7 +113,7 @@ static int l_lovrBlobSetData(lua_State* L) {
   luax_check(L, (size_t) size <= maxSourceSize, "Blob:setData source range overflows the size of the Blob");
   luax_check(L, (size_t) size <= maxDestSize, "Blob:setData destination range overflows the size of the Blob");
 
-  memmove((char*)blob->data + destOffset, (char*)sourceBlob->data + sourceOffset, (size_t) size);
+  memmove((char*) blob->data + destOffset, (char*) sourceBlob->data + sourceOffset, (size_t) size);
 
   return 0;
 }
