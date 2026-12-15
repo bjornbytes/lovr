@@ -13,6 +13,7 @@
 #include "shaders/tallymerge.comp.h"
 
 #include "shaders/lovr.glsl.h"
+#include "shaders/pbr.glsl.h"
 
 #define LOCATION_POSITION 10
 #define LOCATION_NORMAL 11

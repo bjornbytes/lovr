@@ -3207,7 +3207,7 @@ const SamplerInfo* lovrSamplerGetInfo(Sampler* sampler) {
 // Shader
 
 #ifdef LOVR_USE_GLSLANG
-static glsl_include_result_t* includer(void* cb, const char* path, const char* includer, size_t depth) {
+static glsl_include_result_t* localIncluder(void* cb, const char* path, const char* includer, size_t depth) {
   if (!strcmp(path, includer)) {
     return NULL;
   }
@@ -3216,6 +3216,17 @@ static glsl_include_result_t* includer(void* cb, const char* path, const char* i
   result->header_data = ((ShaderIncluder*) cb)(path, &result->header_length);
   if (!result->header_data) return NULL;
   return result;
+}
+
+static glsl_include_result_t* systemIncluder(void* cb, const char* path, const char* includer, size_t depth) {
+  if (!strcmp(path, "pbr.glsl")) {
+    glsl_include_result_t* result = allocate(&thread.stack, sizeof(*result));
+    result->header_name = path;
+    result->header_data = (const char*) etc_shaders_pbr_glsl;
+    result->header_length = etc_shaders_pbr_glsl_len;
+    return result;
+  }
+  return NULL;
 }
 #endif
 
@@ -3319,7 +3330,8 @@ bool lovrGraphicsCompileShader(ShaderSource* stages, ShaderSource* outputs, uint
       .default_profile = GLSLANG_NO_PROFILE,
       .forward_compatible = true,
       .resource = resource,
-      .callbacks.include_local = includer,
+      .callbacks.include_local = localIncluder,
+      .callbacks.include_system = systemIncluder,
       .callbacks_ctx = (void*) io
     };
 
