@@ -510,7 +510,7 @@ if(LOVR_ENABLE_GRAPHICS)
           --quiet
           $<$<CONFIG:Debug>:-gVS>
           --target-env vulkan1.1
-          -I${PROJECT_SOURCE_DIR}/etc/shaders
+          -I../etc/shaders
           $<$<BOOL:${LOVR_USE_WEBGPU}>:-DWEBGPU>
           --vn lovr_shader_${shader}_${ARGV0}
           -o ${shader_file}.h
