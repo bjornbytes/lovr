@@ -28,8 +28,8 @@ static int32_t onInputEvent(struct android_app* app, AInputEvent* event) {
 
   os_event_type type;
   switch (AKeyEvent_getAction(event)) {
-    case AKEY_EVENT_ACTION_DOWN: action = BUTTON_PRESSED; break;
-    case AKEY_EVENT_ACTION_UP: action = BUTTON_RELEASED; break;
+    case AKEY_EVENT_ACTION_DOWN: type = OS_EVENT_KEY_DOWN; break;
+    case AKEY_EVENT_ACTION_UP: type = OS_EVENT_KEY_UP; break;
     default: return 0;
   }
 
