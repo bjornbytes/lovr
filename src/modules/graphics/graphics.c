@@ -3215,7 +3215,7 @@ static glsl_include_result_t* includer(void* cb, const char* path, const char* i
   if (!strcmp(path, "pbr.glsl")) {
     glsl_include_result_t* result = allocate(&thread.stack, sizeof(*result));
     result->header_name = path;
-    result->header_data = etc_shaders_pbr_glsl;
+    result->header_data = (const char*) etc_shaders_pbr_glsl;
     result->header_length = etc_shaders_pbr_glsl_len;
     return result;
   }
