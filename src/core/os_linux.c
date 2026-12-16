@@ -36,15 +36,7 @@ static struct {
   xcb_intern_atom_reply_t* wmState;
   xcb_intern_atom_reply_t* wmStateFullscreen;
   xcb_intern_atom_reply_t* wmDeleteWindow;
-  fn_quit* onQuit;
-  fn_visible* onVisible;
-  fn_focus* onFocus;
-  fn_resize* onResize;
-  fn_key* onKey;
-  fn_text* onText;
-  fn_mouse_button* onMouseButton;
-  fn_mouse_move* onMouseMove;
-  fn_mousewheel_move* onWheelMove;
+  fn_event* callback;
   uint32_t width;
   uint32_t height;
   bool keyDown[OS_KEY_COUNT];
@@ -139,10 +131,6 @@ void os_thread_set_name(const char* name) {
 #endif
 }
 
-void os_on_permission(fn_permission* callback) {
-  //
-}
-
 #ifndef LOVR_USE_GLFW
 static os_key convertKey(uint8_t keycode) {
   switch (keycode - 8) {
@@ -235,6 +223,10 @@ static os_key convertKey(uint8_t keycode) {
   }
 }
 
+void os_on_event(fn_event* callback) {
+  state.callback = callback;
+}
+
 void os_poll_events(double timeout) {
   if (!state.connection) return;
 
@@ -270,8 +262,8 @@ void os_poll_events(double timeout) {
 
     switch (type) {
       case XCB_CLIENT_MESSAGE:
-        if (event.message->data.data32[0] == state.wmDeleteWindow->atom && state.onQuit) {
-          state.onQuit();
+        if (event.message->data.data32[0] == state.wmDeleteWindow->atom) {
+          state.callback(&(os_event) { .type = OS_EVENT_QUIT });
         }
         break;
 
@@ -279,9 +271,11 @@ void os_poll_events(double timeout) {
         if (event.configure->width != state.width || event.configure->height != state.height) {
           state.width = event.configure->width;
           state.height = event.configure->height;
-          if (state.onResize) {
-            state.onResize(state.width, state.height);
-          }
+          state.callback(&(os_event) {
+            .type = OS_EVENT_RESIZE,
+            .width = state.width,
+            .height = state.height
+          });
         }
         break;
 
@@ -292,44 +286,49 @@ void os_poll_events(double timeout) {
         bool press = type == XCB_KEY_PRESS;
 
         if (key < OS_KEY_COUNT) {
-          os_button_action action = press ? BUTTON_PRESSED : BUTTON_RELEASED;
-          bool repeat = press && state.keyDown[key];
           state.keyDown[key] = press;
-          if (state.onKey) state.onKey(action, key, keycode, repeat);
+          state.callback(&(os_event) {
+            .type = press ? OS_EVENT_KEY_DOWN : OS_KEY_UP,
+            .key = key,
+            .scancode = keycode,
+            .repeat = press && state.keyDown[key];
+          });
         }
 
-        if (press && state.onText) {
+        if (press) {
           xkb_keysym_t keysym = xkb_state_key_get_one_sym(state.keystate, keycode);
           xkb_compose_state_feed(state.compose, keysym);
           enum xkb_compose_status status = xkb_compose_state_get_status(state.compose);
           if (status == XKB_COMPOSE_COMPOSED) {
             xkb_keysym_t composed = xkb_compose_state_get_one_sym(state.compose);
             uint32_t codepoint = xkb_keysym_to_utf32(composed);
-            state.onText(codepoint);
+            state.callback(&(os_event) { .type = OS_EVENT_TEXT, .codepoint = codepoint });
             xkb_compose_state_reset(state.compose);
           } else if (status == XKB_COMPOSE_CANCELLED) {
             xkb_compose_state_reset(state.compose);
           } else {
             uint32_t codepoint = xkb_state_key_get_utf32(state.keystate, keycode);
-            state.onText(codepoint);
+            state.callback(&(os_event) { .type = OS_EVENT_TEXT, .codepoint = codepoint });
           }
         }
         break;
       }
 
       case XCB_BUTTON_PRESS:
-      case XCB_BUTTON_RELEASE:
+      case XCB_BUTTON_RELEASE: {
+        os_event_type eventType = type == XCB_BUTTON_PRESS ? OS_EVENT_MOUSE_DOWN : OS_EVENT_MOUSE_UP;
         switch (event.mouse->detail) {
-          case 1: if (state.onMouseButton) state.onMouseButton(0, type == XCB_BUTTON_PRESS); break;
-          case 2: if (state.onMouseButton) state.onMouseButton(2, type == XCB_BUTTON_PRESS); break;
-          case 3: if (state.onMouseButton) state.onMouseButton(1, type == XCB_BUTTON_PRESS); break;
-          case 4: if (state.onWheelMove) state.onWheelMove(0., +1.); break;
-          case 5: if (state.onWheelMove) state.onWheelMove(0., -1.); break;
-          case 6: if (state.onWheelMove) state.onWheelMove(+1., 0.); break;
-          case 7: if (state.onWheelMove) state.onWheelMove(-1., 0.); break;
-          default: if (state.onMouseButton) state.onMouseButton(event.mouse->detail - 5, type == XCB_BUTTON_PRESS); break;
+          case 1: state.callback(&(os_event) { .type = eventType, .button = 0 }); break;
+          case 2: state.callback(&(os_event) { .type = eventType, .button = 2 }); break;
+          case 3: state.callback(&(os_event) { .type = eventType, .button = 1 }); break;
+          case 4: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = 0., y = +1. }); break;
+          case 5: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = 0., y = -1. }); break;
+          case 6: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = +1., y = 0. }); break;
+          case 7: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = -1., y = 0. }); break;
+          default: state.callback(&(os_event) { .type = eventType, .button = event.mouse->detail - 5); break;
         }
         break;
+      }
 
       case XCB_MOTION_NOTIFY:
         if (state.mouseMode == OS_MOUSE_RELATIVE) break;
@@ -340,10 +339,7 @@ void os_poll_events(double timeout) {
         if (state.mouseX != x || state.mouseY != y) {
           state.mouseX = x;
           state.mouseY = y;
-
-          if (state.onMouseMove) {
-            state.onMouseMove(x, y);
-          }
+          state.callback(&(os_event) { .type = OS_EVENT_MOUSE_MOVE, .x = x, .y = y });
         }
         break;
 
@@ -351,11 +347,11 @@ void os_poll_events(double timeout) {
         if (event.generic->event_type == XCB_INPUT_RAW_MOTION && state.mouseMode == OS_MOUSE_RELATIVE) {
           uint32_t* mask = xcb_input_raw_button_press_valuator_mask(event.raw);
 
-          if (state.onMouseMove && (mask[0] & 0x3) == 0x3) {
+          if ((mask[0] & 0x3) == 0x3) {
             xcb_input_fp3232_t* values = xcb_input_raw_button_press_axisvalues(event.raw);
             state.mouseX += values[0].integral + (double) values[0].frac / UINT32_MAX;
             state.mouseY += values[1].integral + (double) values[1].frac / UINT32_MAX;
-            state.onMouseMove(state.mouseX, state.mouseY);
+            state.callback(&(os_event) { .type = OS_EVENT_MOUSE_MOVE, .x = state.mouseX, .y = state.mouseY });
           }
         }
         break;
@@ -363,7 +359,7 @@ void os_poll_events(double timeout) {
       case XCB_MAP_NOTIFY:
       case XCB_UNMAP_NOTIFY:
         state.visible = type == XCB_MAP_NOTIFY;
-        if (state.onVisible) state.onVisible(state.visible);
+        state.callback(&(os_event) { .type = OS_EVENT_VISIBLE, .visible = state.visible });
         break;
 
       // Used to set fullscreen at startup, it requires waiting until the window is visible
@@ -378,7 +374,7 @@ void os_poll_events(double timeout) {
       case XCB_FOCUS_OUT:
         if (event.focus->mode == XCB_NOTIFY_MODE_GRAB || event.focus->mode == XCB_NOTIFY_MODE_UNGRAB) break;
         state.focused = type == XCB_FOCUS_IN;
-        if (state.onFocus) state.onFocus(state.focused);
+        state.callback(&(os_event) { .type = OS_EVENT_FOCUS, .focused = state.focused });
         break;
 
       default:
@@ -400,46 +396,6 @@ void os_poll_events(double timeout) {
 
     event.any = xcb_poll_for_event(state.connection);
   }
-}
-
-void os_on_quit(fn_quit* callback) {
-  state.onQuit = callback;
-}
-
-void os_on_visible(fn_visible* callback) {
-  state.onVisible = callback;
-}
-
-void os_on_focus(fn_focus* callback) {
-  state.onFocus = callback;
-}
-
-void os_on_resize(fn_resize* callback) {
-  state.onResize = callback;
-}
-
-void os_on_key(fn_key* callback) {
-  state.onKey = callback;
-}
-
-void os_on_text(fn_text* callback) {
-  state.onText = callback;
-}
-
-void os_on_mouse_button(fn_mouse_button* callback) {
-  state.onMouseButton = callback;
-}
-
-void os_on_mouse_move(fn_mouse_move* callback) {
-  state.onMouseMove = callback;
-}
-
-void os_on_mousewheel_move(fn_mousewheel_move* callback) {
-  state.onWheelMove = callback;
-}
-
-void os_on_file_drop(fn_file_drop* callback) {
-  //
 }
 
 bool os_window_open(const os_window_config* config) {

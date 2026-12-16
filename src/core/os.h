@@ -143,17 +143,38 @@ typedef enum {
   OS_PERMISSION_COUNT
 } os_permission;
 
-typedef void fn_quit(void);
-typedef void fn_visible(bool visible);
-typedef void fn_focus(bool focused);
-typedef void fn_resize(uint32_t width, uint32_t height);
-typedef void fn_key(os_button_action action, os_key key, uint32_t scancode, bool repeat);
-typedef void fn_text(uint32_t codepoint);
-typedef void fn_mouse_button(int button, bool pressed);
-typedef void fn_mouse_move(double x, double y);
-typedef void fn_mousewheel_move(double deltaX, double deltaY);
-typedef void fn_file_drop(const char* path);
-typedef void fn_permission(os_permission permission, bool granted);
+typedef enum {
+  OS_EVENT_QUIT,
+  OS_EVENT_VISIBLE,
+  OS_EVENT_FOCUS,
+  OS_EVENT_RESIZE,
+  OS_EVENT_KEY_DOWN,
+  OS_EVENT_KEY_UP,
+  OS_EVENT_TEXT,
+  OS_EVENT_MOUSE_DOWN,
+  OS_EVENT_MOUSE_UP,
+  OS_EVENT_MOUSE_MOVE,
+  OS_EVENT_MOUSE_SCROLL,
+  OS_EVENT_FILE_DROP,
+  OS_EVENT_PERMISSION
+} os_event_type;
+
+typedef struct {
+  os_event_type type;
+  union {
+    struct { bool visible; };
+    struct { bool focused; };
+    struct { uint32_t width, height; };
+    struct { os_key key; uint32_t scancode; bool repeat; };
+    struct { uint32_t codepoint; };
+    struct { int button; };
+    struct { double x, y; };
+    struct { const char* path; };
+    struct { os_permission permission; bool granted; };
+  };
+} os_event;
+
+typedef void fn_event(os_event* event);
 
 bool os_init(void);
 void os_destroy(void);
@@ -171,18 +192,8 @@ void os_thread_attach(void);
 void os_thread_detach(void);
 void os_thread_set_name(const char* name);
 
+void os_on_event(fn_event* callback);
 void os_poll_events(double timeout);
-void os_on_quit(fn_quit* callback);
-void os_on_visible(fn_visible* callback);
-void os_on_focus(fn_focus* callback);
-void os_on_resize(fn_resize* callback);
-void os_on_key(fn_key* callback);
-void os_on_text(fn_text* callback);
-void os_on_mouse_button(fn_mouse_button* callback);
-void os_on_mouse_move(fn_mouse_move* callback);
-void os_on_mousewheel_move(fn_mousewheel_move* callback);
-void os_on_file_drop(fn_file_drop* callback);
-void os_on_permission(fn_permission* callback);
 
 bool os_window_open(const os_window_config* config);
 bool os_window_is_open(void);

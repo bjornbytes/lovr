@@ -29,15 +29,7 @@ static struct {
   bool minimized;
   uint32_t width;
   uint32_t height;
-  fn_quit* onQuit;
-  fn_visible* onVisible;
-  fn_focus* onFocus;
-  fn_resize* onResize;
-  fn_key* onKey;
-  fn_text* onText;
-  fn_mouse_button* onMouseButton;
-  fn_mouse_move* onMouseMove;
-  fn_mouse_move* onWheelMove;
+  fn_event* callback;
   WCHAR surrogate;
   uint8_t captureMask;
   double mouseX;
@@ -304,33 +296,27 @@ static os_key convertKey(uint16_t scancode) {
 static void mousePressed(uint8_t button) {
   if (state.captureMask == 0) SetCapture(state.window);
   state.captureMask |= (1 << button);
-
-  if (state.onMouseButton) {
-    state.onMouseButton(button, true);
-  }
+  state.callback(&(os_event) { .type = OS_EVENT_MOUSE_DOWN, .button = button });
 }
 
 static void mouseReleased(uint8_t button) {
   state.captureMask &= ~(1 << button);
   if (state.captureMask == 0) ReleaseCapture();
-
-  if (state.onMouseButton) {
-    state.onMouseButton(button, false);
-  }
+  state.callback(&(os_event) { .type = OS_EVENT_MOUSE_UP, .button = button });
 }
 
 static LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM param, LPARAM lparam) {
   switch (message) {
     case WM_CLOSE:
-      if (state.onQuit) state.onQuit();
+      state.callback(&(os_event) { .type = OS_EVENT_QUIT });
       break;
     case WM_SETFOCUS:
-      if (state.onFocus) state.onFocus(true);
+      state.callback(&(os_event) { .type = OS_EVENT_FOCUS, .focused = true });
       state.focused = true;
       break;
     case WM_KILLFOCUS:
       os_set_mouse_mode(OS_MOUSE_NORMAL);
-      if (state.onFocus) state.onFocus(false);
+      state.callback(&(os_event) { .type = OS_EVENT_FOCUS, .focused = false });
       state.focused = false;
       break;
     case WM_DPICHANGED: {
@@ -347,15 +333,13 @@ static LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM param, LPAR
       bool minimized = param == SIZE_MINIMIZED;
       if (minimized != state.minimized) {
         state.minimized = minimized;
-        if (state.onVisible) state.onVisible(!minimized);
+        state.callback(&(os_event) { .type = OS_EVENT_VISIBLE, .focused = !minimized });
       }
 
       if (param == 0) {
         state.width = width;
         state.height = height;
-        if (state.onResize) {
-          state.onResize(width, height);
-        }
+        state.callback(&(os_event) { .type = OS_EVENT_RESIZE, .width = width, .height = height });
       }
       break;
     }
@@ -363,15 +347,17 @@ static LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM param, LPAR
     case WM_KEYUP:
     case WM_SYSKEYDOWN:
     case WM_SYSKEYUP: {
+      bool pressed = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
       uint16_t scancode = HIWORD(lparam) & 0x1FF;
       os_key key = convertKey(scancode);
 
       if (key != OS_KEY_COUNT) {
-        bool pressed = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
-        os_button_action action = pressed ? BUTTON_PRESSED : BUTTON_RELEASED;
-        bool repeat = pressed && !!(HIWORD(lparam) & KF_REPEAT);
-
-        if (state.onKey) state.onKey(action, key, scancode, repeat);
+        state.callback(&(os_event) {
+          .type = pressed ? OS_EVENT_KEY_DOWN : OS_EVENT_KEY_UP,
+          .key = key,
+          .scancode = scancode,
+          .repeat = pressed && !!(HIWORD(lparam) & KF_REPEAT)
+        });
       }
       break;
     }
@@ -384,7 +370,7 @@ static LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM param, LPAR
           codepoint = ((state.surrogate - 0xD800) << 10) + (param - 0xDC00) + 0x10000;
           state.surrogate = 0;
         }
-        if (state.onText && codepoint >= 32) state.onText(codepoint);
+        if (codepoint >= 32) state.callback(&(os_event) { .type = OS_EVENT_TEXT, .codepoint = codepoint });
       }
       break;
     case WM_SETCURSOR:
@@ -405,7 +391,7 @@ static LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM param, LPAR
         double x = GET_X_LPARAM(lparam);
         double y = GET_Y_LPARAM(lparam);
         if (x != state.mouseX || y != state.mouseY) {
-          if (state.onMouseMove) state.onMouseMove(x, y);
+          state.callback(&(os_event) { .type = OS_EVENT_MOUSE_MOVE, .x = x, .y = y });
           state.mouseX = x;
           state.mouseY = y;
         }
@@ -427,20 +413,24 @@ static LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM param, LPAR
           int32_t dy = raw->data.mouse.lLastY;
           state.mouseX += dx;
           state.mouseY += dy;
-          if (state.onMouseMove) state.onMouseMove(state.mouseX, state.mouseY);
+          state.callback(&(os_event) { .type = OS_EVENT_MOUSE_MOVE, .x = state.mouseX, .y = state.mouseY });
         }
       }
       break;
     }
     case WM_MOUSEWHEEL:
-      if (state.onWheelMove) state.onWheelMove(0., (double) (SHORT) HIWORD(param) / WHEEL_DELTA);
+      state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .y = (double) (SHORT) HIWORD(param) / WHEEL_DELTA });
       break;
     case WM_MOUSEHWHEEL:
-      if (state.onWheelMove) state.onWheelMove(-(double) (SHORT) HIWORD(param) / WHEEL_DELTA, 0.);
+      state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = -(double) (SHORT) HIWORD(param) / WHEEL_DELTA });
       break;
   }
 
   return DefWindowProcW(window, message, param, lparam);
+}
+
+void os_on_event(fn_event* callback) {
+  state.callback = callback;
 }
 
 void os_poll_events(double timeout) {
@@ -455,46 +445,6 @@ void os_poll_events(double timeout) {
     TranslateMessage(&message);
     DispatchMessage(&message);
   }
-}
-
-void os_on_quit(fn_quit* callback) {
-  state.onQuit = callback;
-}
-
-void os_on_visible(fn_visible* callback) {
-  state.onVisible = callback;
-}
-
-void os_on_focus(fn_focus* callback) {
-  state.onFocus = callback;
-}
-
-void os_on_resize(fn_resize* callback) {
-  state.onResize = callback;
-}
-
-void os_on_key(fn_key* callback) {
-  state.onKey = callback;
-}
-
-void os_on_text(fn_text* callback) {
-  state.onText = callback;
-}
-
-void os_on_mouse_button(fn_mouse_button* callback) {
-  state.onMouseButton = callback;
-}
-
-void os_on_mouse_move(fn_mouse_move* callback) {
-  state.onMouseMove = callback;
-}
-
-void os_on_mousewheel_move(fn_mousewheel_move* callback) {
-  state.onWheelMove = callback;
-}
-
-void os_on_file_drop(fn_file_drop* callback) {
-  //
 }
 
 bool os_window_open(const os_window_config* config) {
@@ -631,10 +581,6 @@ uintptr_t os_get_win32_window(void) {
   return (uintptr_t) state.window;
 }
 #endif
-
-void os_on_permission(fn_permission* callback) {
-  //
-}
 
 void os_window_message_box(const char* message) {
   MessageBox((HANDLE) os_get_win32_window(), message, NULL, 0);

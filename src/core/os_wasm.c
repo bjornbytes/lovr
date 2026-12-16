@@ -9,14 +9,7 @@
 #define CANVAS "#canvas"
 
 static struct {
-  fn_quit* onQuitRequest;
-  fn_visible* onWindowVisible;
-  fn_focus* onWindowFocus;
-  fn_resize* onWindowResize;
-  fn_key* onKeyboardEvent;
-  fn_mouse_button* onMouseButton;
-  fn_mouse_move* onMouseMove;
-  fn_mousewheel_move* onMouseWheelMove;
+  fn_callback* callback;
   os_mouse_mode mouseMode;
   long mouseX;
   long mouseY;
@@ -25,25 +18,17 @@ static struct {
 } state;
 
 static const char* onBeforeUnload(int type, const void* unused, void* userdata) {
-  if (state.onQuitRequest) {
-    state.onQuitRequest();
-  }
+  state.callback(&(os_event) { .type = OS_EVENT_QUIT });
   return NULL;
 }
 
 static EM_BOOL onVisibilityChanged(int type, const EmscriptenVisibilityChangeEvent* visibility, void* userdata) {
-  if (state.onWindowVisible) {
-    state.onWindowVisible(!visibility->hidden);
-    return true;
-  }
+  state.callback(&(os_event) { .type = OS_EVENT_VISIBLE, .visible = !visibility->hidden });
   return false;
 }
 
 static EM_BOOL onFocusChanged(int type, const EmscriptenFocusEvent* data, void* userdata) {
-  if (state.onWindowFocus) {
-    state.onWindowFocus(type == EMSCRIPTEN_EVENT_FOCUS);
-    return true;
-  }
+  state.callback(&(os_event) { .type = OS_EVENT_FOCUS, .focused = type == EMSCRIPTEN_EVENT_FOCUS });
   return false;
 }
 
@@ -57,10 +42,8 @@ static EM_BOOL onResize(int type, const EmscriptenUiEvent* data, void* userdata)
     state.width = (uint32_t) width;
     state.height = (uint32_t) height;
     emscripten_set_canvas_element_size(CANVAS, state.width, state.height);
-    if (state.onWindowResize) {
-      state.onWindowResize(state.width, state.height);
-      return true;
-    }
+    state.callback(&(os_event) { .type = OS_EVENT_RESIZE, .width = state.width, .height = state.height });
+    return true;
   }
 
   return false;
@@ -75,11 +58,10 @@ static EM_BOOL onMouseButton(int type, const EmscriptenMouseEvent* data, void* u
     default: return false;
   }
 
-  bool pressed = type == EMSCRIPTEN_EVENT_MOUSEDOWN;
-
-  if (state.onMouseButton) {
-    state.onMouseButton(button, pressed);
-  }
+  state.callback(&(os_event) {
+    .type = type == EMSCRIPTEN_EVENT_MOUSEDOWN ? OS_EVENT_MOUSE_DOWN : OS_EVENT_MOUSE_UP,
+    .button = button
+  });
 
   return false;
 }
@@ -92,16 +74,12 @@ static EM_BOOL onMouseMove(int type, const EmscriptenMouseEvent* data, void* use
     state.mouseX = data->targetX;
     state.mouseY = data->targetY;
   }
-  if (state.onMouseMove) {
-    state.onMouseMove(state.mouseX, state.mouseY);
-  }
+  state.callback(&(os_event) { .type = OS_EVENT_MOUSE_MOVE, .x = state.mouseX, .y = state.mouseY });
   return false;
 }
 
 static EM_BOOL onMouseWheelMove(int type, const EmscriptenWheelEvent* data, void* userdata) {
-  if (state.onMouseWheelMove) {
-    state.onMouseWheelMove(data->deltaX, -data->deltaY);
-  }
+  state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = data->deltaX, .y = -data->deltaY });
   return false;
 }
 
@@ -196,11 +174,12 @@ static EM_BOOL onKeyEvent(int type, const EmscriptenKeyboardEvent* data, void* u
     default: return false;
   }
 
-  os_button_action action = type == EMSCRIPTEN_EVENT_KEYDOWN ? BUTTON_PRESSED : BUTTON_RELEASED;
-
-  if (state.onKeyboardEvent) {
-    state.onKeyboardEvent(action, key, scancode, data->repeat);
-  }
+  state.callback(&(os_event) {
+    .type = type == EMSCRIPTEN_EVENT_KEYDOWN ? OS_EVENT_KEY_DOWN : OS_EVENT_KEY_UP,
+    .key = key,
+    .scancode = scancode,
+    .repeat = data->repeat
+  });
 
   return false;
 }
@@ -286,16 +265,8 @@ void os_thread_set_name(const char* name) {
   //
 }
 
-void os_poll_events(double timeout) {
-  //
-}
-
-void os_on_file_drop(fn_file_drop* callback) {
-  //
-}
-
-void os_on_permission(fn_permission* callback) {
-  //
+void os_on_event(fn_event* callback) {
+  state.callback = callback;
 }
 
 size_t os_get_home_directory(char* buffer, size_t size) {
@@ -362,42 +333,6 @@ void os_window_get_size(uint32_t* width, uint32_t* height) {
 
 float os_window_get_pixel_density(void) {
   return (float) emscripten_get_device_pixel_ratio();
-}
-
-void os_on_quit(fn_quit* callback) {
-  state.onQuitRequest = callback;
-}
-
-void os_on_visible(fn_visible* callback) {
-  state.onWindowVisible = callback;
-}
-
-void os_on_focus(fn_focus* callback) {
-  state.onWindowFocus = callback;
-}
-
-void os_on_resize(fn_resize* callback) {
-  state.onWindowResize = callback;
-}
-
-void os_on_key(fn_key* callback) {
-  state.onKeyboardEvent = callback;
-}
-
-void os_on_text(fn_text* callback) {
-  //
-}
-
-void os_on_mouse_button(fn_mouse_button* callback) {
-  state.onMouseButton = callback;
-}
-
-void os_on_mouse_move(fn_mouse_move* callback) {
-  state.onMouseMove = callback;
-}
-
-void os_on_mousewheel_move(fn_mousewheel_move* callback) {
-  state.onMouseWheelMove = callback;
 }
 
 void os_get_mouse_position(double* x, double* y) {

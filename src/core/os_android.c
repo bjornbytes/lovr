@@ -12,24 +12,21 @@
 static struct {
   struct android_app* app;
   JNIEnv* jni;
-  fn_quit* onQuit;
-  fn_key* onKeyboardEvent;
-  fn_text* onTextEvent;
-  fn_permission* onPermissionEvent;
+  fn_event* callback;
 } state;
 
 static void onAppCmd(struct android_app* app, int32_t cmd) {
-  if (cmd == APP_CMD_DESTROY && state.onQuit) {
-    state.onQuit();
+  if (cmd == APP_CMD_DESTROY) {
+    state.callback(&(os_event) { .type = OS_EVENT_QUIT });
   }
 }
 
 static int32_t onInputEvent(struct android_app* app, AInputEvent* event) {
-  if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_KEY || !state.onKeyboardEvent) {
+  if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_KEY) {
     return 0;
   }
 
-  os_button_action action;
+  os_event_type type;
   switch (AKeyEvent_getAction(event)) {
     case AKEY_EVENT_ACTION_DOWN: action = BUTTON_PRESSED; break;
     case AKEY_EVENT_ACTION_UP: action = BUTTON_RELEASED; break;
@@ -131,21 +128,21 @@ static int32_t onInputEvent(struct android_app* app, AInputEvent* event) {
     default: return 0;
   }
 
-  uint32_t scancode = AKeyEvent_getScanCode(event);
-  bool repeat = AKeyEvent_getRepeatCount(event) > 0;
-
-  state.onKeyboardEvent(action, key, scancode, repeat);
+  state.callback(&(os_event) {
+    .type = type,
+    .key = key,
+    .scancode = AKeyEvent_getScanCode(event),
+    .repeat = AKeyEvent_getRepeatCount(event) > 0
+  });
 
   // Text event
-  if (action == BUTTON_PRESSED && state.onTextEvent) {
+  if (type == OS_EVENT_KEY_DOWN) {
     jclass jKeyEvent = (*state.jni)->FindClass(state.jni, "android/view/KeyEvent");
     jmethodID jgetUnicodeChar = (*state.jni)->GetMethodID(state.jni, jKeyEvent, "getUnicodeChar", "(I)I");
     jmethodID jKeyEventInit = (*state.jni)->GetMethodID(state.jni, jKeyEvent, "<init>", "(II)V");
     jobject jevent = (*state.jni)->NewObject(state.jni, jKeyEvent, jKeyEventInit, AKEY_EVENT_ACTION_DOWN, AKeyEvent_getKeyCode(event));
     uint32_t codepoint = (*state.jni)->CallIntMethod(state.jni, jevent, jgetUnicodeChar, AKeyEvent_getMetaState(event));
-    if (codepoint > 0) {
-      state.onTextEvent(codepoint);
-    }
+    if (codepoint > 0) state.callback(&(os_event) { .type = OS_EVENT_TEXT, .codepoint = codepoint });
     (*state.jni)->DeleteLocalRef(state.jni, jevent);
     (*state.jni)->DeleteLocalRef(state.jni, jKeyEvent);
   }
@@ -164,8 +161,6 @@ static const char* permissionNames[OS_PERMISSION_COUNT][3] = {
 #define PERMISSION_GRANTED 0
 
 JNIEXPORT void JNICALL onRequestPermissionsResult(JNIEnv* jni, jobject activity, jint code, jobjectArray jpermissions, jintArray jresults) {
-  if (!state.onPermissionEvent) return;
-
   size_t count = (*jni)->GetArrayLength(jni, jpermissions);
   if (count == 0) return;
 
@@ -181,7 +176,7 @@ JNIEXPORT void JNICALL onRequestPermissionsResult(JNIEnv* jni, jobject activity,
 
   (*jni)->ReleaseIntArrayElements(jni, jresults, results, 0);
 
-  state.onPermissionEvent(permission, granted);
+  state.callback(&(os_event) { .type = OS_EVENT_PERMISSION, .permission = permission, .granted = granted });
 }
 
 static const JNINativeMethod nativeMethods[] = {
@@ -214,10 +209,7 @@ void os_destroy(void) {
   //   destroyRequested is false.  We need to tell it to exit with ANativeActivity_Finish and poll
   //   for events until the app state changes, otherwise the app is left in a broken state.
   if (!state.app->destroyRequested) {
-    state.onQuit = NULL;
-    state.onKeyboardEvent = NULL;
-    state.onTextEvent = NULL;
-    state.onPermissionEvent = NULL;
+    os_on_event(NULL);
     ANativeActivity_finish(state.app->activity);
     while (!state.app->destroyRequested) {
       os_poll_events(0.);
@@ -298,10 +290,6 @@ bool os_has_permission(os_permission type) {
 }
 
 void os_request_permission(os_permission type) {
-  if (!state.onPermissionEvent) {
-    return;
-  }
-
   size_t count = 0;
 
   for (size_t i = 0; i < sizeof(permissionNames[type]) / sizeof(permissionNames[type][0]); i++) {
@@ -313,7 +301,7 @@ void os_request_permission(os_permission type) {
   }
 
   if (count == 0) {
-    state.onPermissionEvent(type, true);
+    state.callback(&(os_event) { .type = OS_EVENT_PERMISSION, .permission = type, .granted = true });
     return;
   }
 
@@ -352,6 +340,12 @@ void os_thread_set_name(const char* name) {
   //
 }
 
+static void nocallback(os_event* event) {}
+
+void os_on_event(fn_quit* callback) {
+  state.callback = callback ? callback : nocallback;
+}
+
 void os_poll_events(double timeout) {
   if (!state.app->destroyRequested) {
     struct android_poll_source* source;
@@ -362,50 +356,6 @@ void os_poll_events(double timeout) {
       source->process(state.app, source);
     }
   }
-}
-
-void os_on_quit(fn_quit* callback) {
-  state.onQuit = callback;
-}
-
-void os_on_visible(fn_visible* callback) {
-  //
-}
-
-void os_on_focus(fn_focus* callback) {
-  //
-}
-
-void os_on_resize(fn_resize* callback) {
-  //
-}
-
-void os_on_key(fn_key* callback) {
-  state.onKeyboardEvent = callback;
-}
-
-void os_on_text(fn_text* callback) {
-  state.onTextEvent = callback;
-}
-
-void os_on_mouse_button(fn_mouse_button* callback) {
-  //
-}
-
-void os_on_mouse_move(fn_mouse_move* callback) {
-  //
-}
-
-void os_on_mousewheel_move(fn_mousewheel_move* callback) {
-  //
-}
-
-void os_on_file_drop(fn_file_drop* callback) {
-  //
-}
-
-void os_on_permission(fn_permission* callback) {
-  state.onPermissionEvent = callback;
 }
 
 bool os_window_open(const os_window_config* config) {

@@ -686,7 +686,6 @@ static bool syncResource(Access* access, gpu_barrier* barrier);
 static gpu_barrier syncStream(Sync* sync, gpu_phase phase, gpu_cache cache);
 static void updateModelTransforms(Model* model, uint32_t nodeIndex, float* parent);
 static bool checkShaderFeatures(uint32_t* features, uint32_t count);
-static void onResize(uint32_t width, uint32_t height);
 static void onMessage(void* context, const char* message);
 
 // Entry
@@ -992,6 +991,10 @@ void lovrGraphicsInitWorker(void) {
 
 void lovrGraphicsDestroyWorker(void) {
   lovrFree(thread.stack.memory);
+}
+
+void lovrGraphicsResize(void) {
+  state.resized = true;
 }
 
 void lovrGraphicsGetDevice(GraphicsDevice* device) {
@@ -2486,8 +2489,6 @@ bool lovrGraphicsGetWindowTexture(Texture** texture) {
     }
 
     state.window->info.format = gpu_surface_get_format();
-
-    os_on_resize(onResize);
 
     state.depthFormat = state.config.stencil ? FORMAT_D32FS8 : FORMAT_D32F;
     if (!lovrGraphicsGetFormatSupport(state.depthFormat, TEXTURE_FEATURE_RENDER)) {
@@ -10329,17 +10330,6 @@ static bool checkShaderFeatures(uint32_t* features, uint32_t count) {
     }
   }
   return true;
-}
-
-static void onResize(uint32_t width, uint32_t height) {
-  lovrEventPush((Event) {
-    .type = EVENT_RESIZE,
-    .data.resize.width = width * os_window_get_pixel_density(),
-    .data.resize.height = height * os_window_get_pixel_density(),
-    .data.resize.display = DISPLAY_WINDOW
-  });
-
-  state.resized = true;
 }
 
 static void onMessage(void* context, const char* message) {
