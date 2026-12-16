@@ -342,7 +342,7 @@ void os_thread_set_name(const char* name) {
 
 static void nocallback(os_event* event) {}
 
-void os_on_event(fn_quit* callback) {
+void os_on_event(fn_event* callback) {
   state.callback = callback ? callback : nocallback;
 }
 
