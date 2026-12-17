@@ -538,6 +538,10 @@ bool os_window_is_visible(void) {
   return state.visible;
 }
 
+bool os_window_is_hovered(void) {
+  return true; // TODO
+}
+
 bool os_window_is_focused(void) {
   return state.focused;
 }

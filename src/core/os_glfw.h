@@ -28,6 +28,10 @@ bool os_window_is_visible(void) {
   return false;
 }
 
+bool os_window_is_hovered(void) {
+  return false;
+}
+
 bool os_window_is_focused(void) {
   return false;
 }
@@ -114,6 +118,10 @@ static void onWindowClose(GLFWwindow* window) {
 
 static void onWindowVisible(GLFWwindow* window, int minimized) {
   glfwState.callback(&(os_event) { .type = OS_EVENT_VISIBLE, .visible = !minimized });
+}
+
+static void onWindowHover(GLFWwindow* window, int hovered) {
+  glfwState.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = hovered });
 }
 
 static void onWindowFocus(GLFWwindow* window, int focused) {
@@ -360,6 +368,7 @@ bool os_window_open(const os_window_config* config) {
 
   glfwSetWindowCloseCallback(glfwState.window, onWindowClose);
   glfwSetWindowIconifyCallback(glfwState.window, onWindowVisible);
+  glfwSetCursorEnterCallback(glfwState.window, onWindowHover);
   glfwSetWindowFocusCallback(glfwState.window, onWindowFocus);
   glfwSetWindowSizeCallback(glfwState.window, onWindowResize);
   glfwSetKeyCallback(glfwState.window, onKeyboardEvent);
@@ -380,6 +389,10 @@ bool os_window_is_open(void) {
 
 bool os_window_is_visible(void) {
   return glfwState.window && !glfwGetWindowAttrib(glfwState.window, GLFW_ICONIFIED);
+}
+
+bool os_window_is_hovered(void) {
+  return glfwState.window && glfwGetWindowAttrib(glfwState.window, GLFW_HOVERED);
 }
 
 bool os_window_is_focused(void) {

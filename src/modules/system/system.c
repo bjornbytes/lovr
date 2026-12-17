@@ -40,6 +40,12 @@ static void onEvent(os_event* event) {
         .data.visible.visible = event->visible,
         .data.visible.display = DISPLAY_WINDOW
       });
+      break;
+    case OS_EVENT_HOVER:
+      if (event->hovered) {
+        os_get_mouse_position(&state.mouseX, &state.mouseY);
+      }
+      break;
     case OS_EVENT_FOCUS:
       lovrEventPush((Event) {
         .type = EVENT_FOCUS,
@@ -191,6 +197,7 @@ bool lovrSystemRequestPermission(Permission permission) {
 
 bool lovrSystemOpenWindow(os_window_config* window) {
   lovrAssert(os_window_open(window), "Could not open window");
+  os_get_mouse_position(&state.mouseX, &state.mouseY);
   return true;
 }
 

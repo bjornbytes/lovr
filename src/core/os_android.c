@@ -370,6 +370,10 @@ bool os_window_is_visible(void) {
   return false;
 }
 
+bool os_window_is_hovered(void) {
+  return false;
+}
+
 bool os_window_is_focused(void) {
   return false;
 }

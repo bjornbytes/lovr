@@ -146,6 +146,7 @@ typedef enum {
 typedef enum {
   OS_EVENT_QUIT,
   OS_EVENT_VISIBLE,
+  OS_EVENT_HOVER,
   OS_EVENT_FOCUS,
   OS_EVENT_RESIZE,
   OS_EVENT_KEY_DOWN,
@@ -163,6 +164,7 @@ typedef struct {
   os_event_type type;
   union {
     struct { bool visible; };
+    struct { bool hovered; };
     struct { bool focused; };
     struct { uint32_t width, height; };
     struct { os_key key; uint32_t scancode; bool repeat; };
@@ -198,6 +200,7 @@ void os_poll_events(double timeout);
 bool os_window_open(const os_window_config* config);
 bool os_window_is_open(void);
 bool os_window_is_visible(void);
+bool os_window_is_hovered(void);
 bool os_window_is_focused(void);
 bool os_window_is_fullscreen(void);
 void os_window_set_fullscreen(bool fullscreen);

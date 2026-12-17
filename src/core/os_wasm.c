@@ -27,6 +27,16 @@ static EM_BOOL onVisibilityChanged(int type, const EmscriptenVisibilityChangeEve
   return false;
 }
 
+static EM_BOOL onMouseEnter(int type, const EmscriptenMouseEvent* data, void* userdata) {
+  state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = true });
+  return false;
+}
+
+static EM_BOOL onMouseLeave(int type, const EmscriptenMouseEvent* data, void* userdata) {
+  state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = false });
+  return false;
+}
+
 static EM_BOOL onFocusChanged(int type, const EmscriptenFocusEvent* data, void* userdata) {
   state.callback(&(os_event) { .type = OS_EVENT_FOCUS, .focused = type == EMSCRIPTEN_EVENT_FOCUS });
   return false;
@@ -187,6 +197,8 @@ static EM_BOOL onKeyEvent(int type, const EmscriptenKeyboardEvent* data, void* u
 bool os_init(void) {
   emscripten_set_beforeunload_callback(NULL, onBeforeUnload);
   emscripten_set_visibilitychange_callback(CANVAS, true, onVisibilityChanged);
+  emscripten_set_mouseenter_callback(CANVAS, NULL, true, onMouseEnter);
+  emscripten_set_mouseleave_callback(CANVAS, NULL, true, onMouseLeave);
   emscripten_set_focus_callback(CANVAS, NULL, true, onFocusChanged);
   emscripten_set_blur_callback(CANVAS, NULL, true, onFocusChanged);
   emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, true, onResize);
@@ -207,6 +219,8 @@ bool os_init(void) {
 void os_destroy(void) {
   emscripten_set_beforeunload_callback(NULL, NULL);
   emscripten_set_visibilitychange_callback(CANVAS, true, NULL);
+  emscripten_set_mouseenter_callback(CANVAS, NULL, true, NULL);
+  emscripten_set_mouseleave_callback(CANVAS, NULL, true, NULL);
   emscripten_set_focus_callback(CANVAS, NULL, true, NULL);
   emscripten_set_blur_callback(CANVAS, NULL, true, NULL);
   emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, true, NULL);

@@ -526,6 +526,10 @@ bool os_window_is_visible() {
   return state.window && !state.minimized;
 }
 
+bool os_window_is_hovered(void) {
+  return true; // TODO
+}
+
 bool os_window_is_focused() {
   return state.window && state.focused;
 }
