@@ -9,7 +9,7 @@
 #define CANVAS "#canvas"
 
 static struct {
-  fn_callback* callback;
+  fn_event* callback;
   os_mouse_mode mouseMode;
   long mouseX;
   long mouseY;
@@ -79,7 +79,7 @@ static EM_BOOL onMouseMove(int type, const EmscriptenMouseEvent* data, void* use
 }
 
 static EM_BOOL onMouseWheelMove(int type, const EmscriptenWheelEvent* data, void* userdata) {
-  state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = data->deltaX, .y = -data->deltaY });
+  state.callback(&(os_event) { .type = OS_EVENT_MOUSE_SCROLL, .x = data->deltaX, .y = -data->deltaY });
   return false;
 }
 
@@ -267,6 +267,10 @@ void os_thread_set_name(const char* name) {
 
 void os_on_event(fn_event* callback) {
   state.callback = callback;
+}
+
+void os_poll_events(double timeout) {
+  //
 }
 
 size_t os_get_home_directory(char* buffer, size_t size) {
