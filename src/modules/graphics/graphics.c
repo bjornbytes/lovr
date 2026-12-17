@@ -657,7 +657,7 @@ static struct {
 
 // Helpers
 
-static void initAllocator(Allocator* allocator);
+static void initAllocator(Allocator* allocator, size_t size);
 static void* allocate(Allocator* allocator, size_t size);
 static size_t stackPush(Allocator* allocator);
 static void stackPop(Allocator* allocator, size_t stack);
@@ -691,7 +691,7 @@ static void onMessage(void* context, const char* message);
 // Entry
 
 bool lovrGraphicsInit(GraphicsConfig* config) {
-  initAllocator(&thread.stack);
+  initAllocator(&thread.stack, 1 << 26);
 
   if (!lovrModuleAcquire(&ref)) {
     return true;
@@ -983,14 +983,6 @@ void lovrGraphicsDestroy(void) {
 
 bool lovrGraphicsIsInitialized(void) {
   return state.initialized;
-}
-
-void lovrGraphicsInitWorker(void) {
-  initAllocator(&thread.stack);
-}
-
-void lovrGraphicsDestroyWorker(void) {
-  lovrFree(thread.stack.memory);
 }
 
 void lovrGraphicsResize(void) {
@@ -2532,9 +2524,11 @@ static void lovrTextureUpload(void* arg) {
   uint32_t layerSizes[16];
   uint32_t levelCount = lovrImageGetLevelCount(info->images[0]);
 
-  size_t stack = stackPush(&thread.stack);
-
-  void** data = allocate(&thread.stack, levelCount * info->layers * sizeof(void*));
+  void* stack[32];
+  void** data = stack;
+  if (levelCount * info->layers > COUNTOF(stack)) {
+    data = lovrMalloc(levelCount * info->layers * sizeof(void*));
+  }
 
   for (uint32_t level = 0; level < levelCount; level++) {
     void** layers = &data[level * info->layers];
@@ -2568,8 +2562,7 @@ static void lovrTextureUpload(void* arg) {
   }
   lovrFree(texture->info.images);
   lovrRelease(texture, lovrTextureDestroy);
-
-  stackPop(&thread.stack, stack);
+  if (data != stack) lovrFree(data);
 }
 
 Texture* lovrTextureCreate(const TextureInfo* info) {
@@ -6931,7 +6924,7 @@ Pass* lovrPassCreate(const char* label) {
   Pass* pass = lovrCalloc(sizeof(Pass));
   pass->ref = 1;
 
-  initAllocator(&pass->allocator);
+  initAllocator(&pass->allocator, 1 << 26);
 
   if (label) {
     size_t size = strlen(label) + 1;
@@ -9664,12 +9657,10 @@ void lovrPassBarrier(Pass* pass) {
 
 // Helpers
 
-static void initAllocator(Allocator* allocator) {
-  if (!allocator->memory) {
-    allocator->cursor = 0;
-    allocator->limit = 1 << 26;
-    allocator->memory = lovrMalloc(allocator->limit);
-  }
+static void initAllocator(Allocator* allocator, size_t limit) {
+  allocator->cursor = 0;
+  allocator->limit = limit;
+  allocator->memory = lovrMalloc(limit);
 }
 
 static void* allocate(Allocator* allocator, size_t size) {

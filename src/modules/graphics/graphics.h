@@ -111,8 +111,6 @@ enum {
 bool lovrGraphicsInit(GraphicsConfig* config);
 void lovrGraphicsDestroy(void);
 bool lovrGraphicsIsInitialized(void);
-void lovrGraphicsInitWorker(void);
-void lovrGraphicsDestroyWorker(void);
 void lovrGraphicsResize(void);
 
 void lovrGraphicsGetDevice(GraphicsDevice* device);
