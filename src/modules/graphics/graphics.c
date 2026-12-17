@@ -430,7 +430,8 @@ enum {
   NEEDS_VIEW_CULL = (1 << 5)
 };
 
-typedef struct {
+typedef struct Allocator {
+  struct Allocator* next;
   char* memory;
   size_t cursor;
   size_t limit;
@@ -568,7 +569,7 @@ typedef struct PipelineJob {
 struct Pass {
   atomic_uint ref;
   uint32_t flags;
-  Allocator allocator;
+  Allocator* allocator;
   BufferAllocator buffers;
   CachedShape geocache[16];
   AccessBlock* access[2];
@@ -1249,7 +1250,7 @@ static bool recordRenderPass(Pass* pass, gpu_stream* stream, gpu_timestamp_write
 
     if (!job) {
       // If we couldn't find a pipeline to use, compile a new one
-      job = allocate(&pass->allocator, sizeof(PipelineJob));
+      job = allocate(&thread.stack, sizeof(PipelineJob));
       job->shader = draw->shader;
       job->hash = hash;
       job->info = draw->pipelineInfo;
@@ -6826,56 +6827,20 @@ bool lovrReadbackGetTimestamps(Readback* readback, Pass*** passes, Timing** timi
 // Pass
 
 static void* lovrPassAllocate(Pass* pass, size_t size) {
-  return allocate(&pass->allocator, size);
+  if (pass->allocator->cursor + size + 8 > pass->allocator->limit) {
+    Allocator* allocator = lovrMalloc(sizeof(Allocator));
+    allocator->next = pass->allocator;
+    allocator->limit = pass->allocator->limit * 2;
+    allocator->memory = lovrMalloc(allocator->limit);
+    allocator->cursor = 0;
+    pass->allocator = allocator;
+  }
+
+  return allocate(pass->allocator, size);
 }
 
 static BufferView lovrPassGetBuffer(Pass* pass, uint32_t size, size_t align) {
   return allocateBuffer(&pass->buffers, GPU_BUFFER_STREAM, size, align);
-}
-
-static void lovrPassRelease(Pass* pass) {
-  // Chain all of the full buffers onto the end of the freelist, since they are now unreferenced
-  if (pass->buffers.current && pass->buffers.current->next) {
-    recycleBlocks(&pass->buffers, pass->buffers.current->next);
-    pass->buffers.current->next = NULL;
-  }
-
-  if (pass->pipeline) {
-    for (uint32_t i = 0; i <= pass->pipelineIndex; i++) {
-      lovrRelease(pass->pipeline->material, lovrMaterialDestroy);
-      lovrRelease(pass->pipeline->shader, lovrShaderDestroy);
-      lovrRelease(pass->pipeline->font, lovrFontDestroy);
-      pass->pipeline--;
-    }
-
-    pass->pipelineIndex = 0;
-  }
-
-  lovrRelease(pass->sampler, lovrSamplerDestroy);
-
-  for (uint32_t i = 0; i < pass->computeCount; i++) {
-    lovrRelease(pass->computes[i].shader, lovrShaderDestroy);
-  }
-
-  for (uint32_t i = 0; i < pass->drawCount; i++) {
-    Draw* draw = &pass->draws[i];
-    lovrRelease(draw->shader, lovrShaderDestroy);
-    lovrRelease(draw->material, lovrMaterialDestroy);
-  }
-
-  for (uint32_t i = 0; i < COUNTOF(pass->access); i++) {
-    for (AccessBlock* block = pass->access[i]; block != NULL; block = block->next) {
-      for (uint32_t j = 0; j < block->count; j++) {
-        if (block->textureMask & (1ull << j)) {
-          lovrRelease(block->list[j].object, lovrTextureDestroy);
-        } else if (block->raytracerMask & (1ull << j)) {
-          lovrRelease(block->list[j].object, lovrRaytracerDestroy);
-        } else {
-          lovrRelease(block->list[j].object, lovrBufferDestroy);
-        }
-      }
-    }
-  }
 }
 
 bool lovrGraphicsGetWindowPass(Pass** pass) {
@@ -6924,7 +6889,8 @@ Pass* lovrPassCreate(const char* label) {
   Pass* pass = lovrCalloc(sizeof(Pass));
   pass->ref = 1;
 
-  initAllocator(&pass->allocator, 1 << 26);
+  pass->allocator = lovrMalloc(sizeof(Allocator));
+  initAllocator(pass->allocator, 1 << 14);
 
   if (label) {
     size_t size = strlen(label) + 1;
@@ -6946,15 +6912,66 @@ void lovrPassDestroy(void* ref) {
     lovrFree(pass->tally.gpu);
   }
   destroyBuffers(&pass->buffers);
-  lovrFree(pass->allocator.memory);
+  lovrFree(pass->allocator->memory);
+  lovrFree(pass->allocator);
   lovrFree(pass->label);
   lovrFree(pass);
 }
 
 void lovrPassReset(Pass* pass) {
-  lovrPassRelease(pass);
+  // Free unused allocators, now that their memory is unused
+  while (pass->allocator->next) {
+    Allocator* allocator = pass->allocator->next;
+    pass->allocator->next = allocator->next;
+    lovrFree(allocator->memory);
+    lovrFree(allocator);
+  }
 
-  pass->allocator.cursor = 0;
+  pass->allocator->cursor = 0;
+
+  // Chain all of the full buffers onto the end of the freelist, since they are now unreferenced
+  if (pass->buffers.current && pass->buffers.current->next) {
+    recycleBlocks(&pass->buffers, pass->buffers.current->next);
+    pass->buffers.current->next = NULL;
+  }
+
+  if (pass->pipeline) {
+    for (uint32_t i = 0; i <= pass->pipelineIndex; i++) {
+      lovrRelease(pass->pipeline->material, lovrMaterialDestroy);
+      lovrRelease(pass->pipeline->shader, lovrShaderDestroy);
+      lovrRelease(pass->pipeline->font, lovrFontDestroy);
+      pass->pipeline--;
+    }
+
+    pass->pipelineIndex = 0;
+  }
+
+  lovrRelease(pass->sampler, lovrSamplerDestroy);
+
+  for (uint32_t i = 0; i < pass->computeCount; i++) {
+    lovrRelease(pass->computes[i].shader, lovrShaderDestroy);
+  }
+
+  for (uint32_t i = 0; i < pass->drawCount; i++) {
+    Draw* draw = &pass->draws[i];
+    lovrRelease(draw->shader, lovrShaderDestroy);
+    lovrRelease(draw->material, lovrMaterialDestroy);
+  }
+
+  for (uint32_t i = 0; i < COUNTOF(pass->access); i++) {
+    for (AccessBlock* block = pass->access[i]; block != NULL; block = block->next) {
+      for (uint32_t j = 0; j < block->count; j++) {
+        if (block->textureMask & (1ull << j)) {
+          lovrRelease(block->list[j].object, lovrTextureDestroy);
+        } else if (block->raytracerMask & (1ull << j)) {
+          lovrRelease(block->list[j].object, lovrRaytracerDestroy);
+        } else {
+          lovrRelease(block->list[j].object, lovrBufferDestroy);
+        }
+      }
+    }
+  }
+
   pass->access[ACCESS_RENDER] = NULL;
   pass->access[ACCESS_COMPUTE] = NULL;
   pass->flags = DIRTY_BINDINGS;
@@ -7032,8 +7049,12 @@ void lovrPassReset(Pass* pass) {
 const PassStats* lovrPassGetStats(Pass* pass) {
   pass->stats.draws = pass->drawCount;
   pass->stats.computes = pass->computeCount;
-  pass->stats.cpuMemoryReserved = pass->allocator.cursor;
-  pass->stats.cpuMemoryUsed = pass->allocator.cursor;
+  pass->stats.cpuMemoryReserved = sizeof(Pass);
+  pass->stats.cpuMemoryUsed = sizeof(Pass);
+  for (Allocator* allocator = pass->allocator; allocator; allocator = allocator->next) {
+    pass->stats.cpuMemoryReserved += pass->allocator->limit;
+    pass->stats.cpuMemoryUsed += pass->allocator->cursor;
+  }
   return &pass->stats;
 }
 
@@ -9657,10 +9678,11 @@ void lovrPassBarrier(Pass* pass) {
 
 // Helpers
 
-static void initAllocator(Allocator* allocator, size_t limit) {
+static void initAllocator(Allocator* allocator, size_t size) {
+  allocator->next = NULL;
   allocator->cursor = 0;
-  allocator->limit = limit;
-  allocator->memory = lovrMalloc(limit);
+  allocator->limit = size;
+  allocator->memory = lovrMalloc(size);
 }
 
 static void* allocate(Allocator* allocator, size_t size) {
