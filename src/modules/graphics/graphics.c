@@ -1687,7 +1687,7 @@ static bool recordRenderPass(Pass* pass, gpu_stream* stream, gpu_timestamp_write
   }
 
   Texture* texture = canvas->depth.texture ? canvas->depth.texture : canvas->depth.resolve;
-  if (texture && texture->info.mipmaps > 1) {
+  if (texture && texture->info.mipmaps > 1 && !canvas->readonlyDepth) {
     gpu_sync(stream, &(gpu_barrier) {
       .prev = GPU_PHASE_DEPTH_EARLY | GPU_PHASE_DEPTH_LATE,
       .next = GPU_PHASE_BLIT,
