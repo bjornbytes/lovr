@@ -181,7 +181,9 @@ function lovr.boot()
 
   if lovr.headset and (not conf.headset or conf.headset.start) then
     local ok, message = lovr.headset.start()
-    if not ok then lovr.log('Failed to start headset: ' .. message, 'warn', 'XR') end
+    if not ok and conf.headset and conf.headset.debug then
+      lovr.log('Failed to start headset: ' .. message, 'warn', 'XR')
+    end
   end
 
   if not ok and failure then
