@@ -332,6 +332,10 @@ bool os_window_is_visible(void) {
   return !visibility.hidden;
 }
 
+bool os_window_is_hovered(void) {
+  return true; // TODO
+}
+
 bool os_window_is_focused(void) {
   return true;
 }
