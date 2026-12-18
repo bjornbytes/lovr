@@ -286,13 +286,13 @@ void os_poll_events(double timeout) {
         bool press = type == XCB_KEY_PRESS;
 
         if (key < OS_KEY_COUNT) {
-          state.keyDown[key] = press;
           state.callback(&(os_event) {
-            .type = press ? OS_EVENT_KEY_DOWN : OS_KEY_UP,
+            .type = press ? OS_EVENT_KEY_DOWN : OS_EVENT_KEY_UP,
             .key = key,
             .scancode = keycode,
             .repeat = press && state.keyDown[key]
           });
+          state.keyDown[key] = press;
         }
 
         if (press) {
