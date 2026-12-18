@@ -11,6 +11,7 @@
 static struct {
   fn_quit* onQuitRequest;
   fn_visible* onWindowVisible;
+  fn_hover* onWindowHover;
   fn_focus* onWindowFocus;
   fn_resize* onWindowResize;
   fn_key* onKeyboardEvent;
@@ -34,6 +35,22 @@ static const char* onBeforeUnload(int type, const void* unused, void* userdata) 
 static EM_BOOL onVisibilityChanged(int type, const EmscriptenVisibilityChangeEvent* visibility, void* userdata) {
   if (state.onWindowVisible) {
     state.onWindowVisible(!visibility->hidden);
+    return true;
+  }
+  return false;
+}
+
+static EM_BOOL onMouseEnter(int type, const EmscriptenMouseEvent* data, void* userdata) {
+  if (state.onWindowHover) {
+    state.onWindowHover(true);
+    return true;
+  }
+  return false;
+}
+
+static EM_BOOL onMouseLeave(int type, const EmscriptenMouseEvent* data, void* userdata) {
+  if (state.onWindowHover) {
+    state.onWindowHover(false);
     return true;
   }
   return false;
@@ -205,6 +222,8 @@ static EM_BOOL onKeyEvent(int type, const EmscriptenKeyboardEvent* data, void* u
 bool os_init(void) {
   emscripten_set_beforeunload_callback(NULL, onBeforeUnload);
   emscripten_set_visibilitychange_callback(CANVAS, true, onVisibilityChanged);
+  emscripten_set_mouseenter_callback(CANVAS, NULL, true, onMouseEnter);
+  emscripten_set_mouseleave_callback(CANVAS, NULL, true, onMouseLeave);
   emscripten_set_focus_callback(CANVAS, NULL, true, onFocusChanged);
   emscripten_set_blur_callback(CANVAS, NULL, true, onFocusChanged);
   emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, true, onResize);
@@ -224,6 +243,8 @@ bool os_init(void) {
 void os_destroy(void) {
   emscripten_set_beforeunload_callback(NULL, NULL);
   emscripten_set_visibilitychange_callback(CANVAS, true, NULL);
+  emscripten_set_mouseenter_callback(CANVAS, NULL, true, NULL);
+  emscripten_set_mouseleave_callback(CANVAS, NULL, true, NULL);
   emscripten_set_focus_callback(CANVAS, NULL, true, NULL);
   emscripten_set_blur_callback(CANVAS, NULL, true, NULL);
   emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, true, NULL);
@@ -331,6 +352,10 @@ bool os_window_is_visible(void) {
   return !visibility.hidden;
 }
 
+bool os_window_is_hovered(void) {
+  return true; // TODO
+}
+
 bool os_window_is_focused(void) {
   return true;
 }
@@ -358,6 +383,10 @@ void os_on_quit(fn_quit* callback) {
 
 void os_on_visible(fn_visible* callback) {
   state.onWindowVisible = callback;
+}
+
+void os_on_hover(fn_hover* callback) {
+  state.onWindowHover = callback;
 }
 
 void os_on_focus(fn_focus* callback) {

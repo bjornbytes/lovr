@@ -40,6 +40,14 @@ void os_on_quit(fn_quit* callback) {
   //
 }
 
+void os_on_visible(fn_visible* callback) {
+  //
+}
+
+void os_on_hover(fn_hover* callback) {
+  //
+}
+
 void os_on_focus(fn_focus* callback) {
   //
 }
@@ -129,6 +137,7 @@ static struct {
   GLFWwindow* window;
   fn_quit* onQuitRequest;
   fn_visible* onWindowVisible;
+  fn_hover* onWindowHover;
   fn_focus* onWindowFocus;
   fn_resize* onWindowResize;
   fn_key* onKeyboardEvent;
@@ -154,6 +163,12 @@ static void onWindowClose(GLFWwindow* window) {
 static void onWindowVisible(GLFWwindow* window, int minimized) {
   if (glfwState.onWindowVisible) {
     glfwState.onWindowVisible(!minimized);
+  }
+}
+
+static void onWindowHover(GLFWwindow* window, int hovered) {
+  if (glfwState.onWindowHover) {
+    glfwState.onWindowHover(hovered);
   }
 }
 
@@ -419,6 +434,7 @@ bool os_window_open(const os_window_config* config) {
 
   glfwSetWindowCloseCallback(glfwState.window, onWindowClose);
   glfwSetWindowIconifyCallback(glfwState.window, onWindowVisible);
+  glfwSetCursorEnterCallback(glfwState.window, onWindowHover);
   glfwSetWindowFocusCallback(glfwState.window, onWindowFocus);
   glfwSetWindowSizeCallback(glfwState.window, onWindowResize);
   glfwSetKeyCallback(glfwState.window, onKeyboardEvent);
@@ -494,6 +510,10 @@ void os_on_quit(fn_quit* callback) {
 
 void os_on_visible(fn_focus* callback) {
   glfwState.onWindowVisible = callback;
+}
+
+void os_on_hover(fn_hover* callback) {
+  glfwState.onWindowHover = callback;
 }
 
 void os_on_focus(fn_focus* callback) {

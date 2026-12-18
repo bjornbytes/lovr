@@ -310,6 +310,10 @@ void os_on_visible(fn_visible* callback) {
   //
 }
 
+void os_on_hover(fn_hover* callback) {
+  //
+}
+
 void os_on_focus(fn_focus* callback) {
   //
 }
@@ -351,6 +355,10 @@ bool os_window_is_open(void) {
 }
 
 bool os_window_is_visible(void) {
+  return false;
+}
+
+bool os_window_is_hovered(void) {
   return false;
 }
 

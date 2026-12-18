@@ -461,6 +461,10 @@ void os_on_visible(fn_visible* callback) {
   state.onVisible = callback;
 }
 
+void os_on_hover(fn_visible* callback) {
+  // TODO
+}
+
 void os_on_focus(fn_focus* callback) {
   state.onFocus = callback;
 }
@@ -566,6 +570,10 @@ bool os_window_is_open() {
 
 bool os_window_is_visible() {
   return state.window && !state.minimized;
+}
+
+bool os_window_is_hovered(void) {
+  return state.window; // TODO
 }
 
 bool os_window_is_focused() {

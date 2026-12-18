@@ -93,6 +93,12 @@ static void onVisible(bool visible) {
   });
 }
 
+static void onHover(bool hovered) {
+  if (hovered) {
+    os_get_mouse_position(&state.mouseX, &state.mouseY);
+  }
+}
+
 static void onFocus(bool focused) {
   lovrEventPush((Event) {
     .type = EVENT_FOCUS,
@@ -143,6 +149,7 @@ bool lovrSystemOpenWindow(os_window_config* window) {
   lovrAssert(os_window_open(window), "Could not open window");
   os_on_quit(onQuit);
   os_on_visible(onVisible);
+  os_on_hover(onHover);
   os_on_focus(onFocus);
   return true;
 }
