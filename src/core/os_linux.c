@@ -291,7 +291,7 @@ void os_poll_events(double timeout) {
             .type = press ? OS_EVENT_KEY_DOWN : OS_KEY_UP,
             .key = key,
             .scancode = keycode,
-            .repeat = press && state.keyDown[key];
+            .repeat = press && state.keyDown[key]
           });
         }
 
@@ -321,11 +321,11 @@ void os_poll_events(double timeout) {
           case 1: state.callback(&(os_event) { .type = eventType, .button = 0 }); break;
           case 2: state.callback(&(os_event) { .type = eventType, .button = 2 }); break;
           case 3: state.callback(&(os_event) { .type = eventType, .button = 1 }); break;
-          case 4: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = 0., y = +1. }); break;
-          case 5: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = 0., y = -1. }); break;
-          case 6: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = +1., y = 0. }); break;
-          case 7: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_WHEEL, .x = -1., y = 0. }); break;
-          default: state.callback(&(os_event) { .type = eventType, .button = event.mouse->detail - 5); break;
+          case 4: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_SCROLL, .x = 0., .y = +1. }); break;
+          case 5: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_SCROLL, .x = 0., .y = -1. }); break;
+          case 6: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_SCROLL, .x = +1., .y = 0. }); break;
+          case 7: state.callback(&(os_event) { .type = OS_EVENT_MOUSE_SCROLL, .x = -1., .y = 0. }); break;
+          default: state.callback(&(os_event) { .type = eventType, .button = event.mouse->detail - 5 }); break;
         }
         break;
       }
