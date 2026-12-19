@@ -4081,6 +4081,7 @@ Shader* lovrShaderClone(Shader* parent, ShaderFlag* flags, uint32_t count) {
   shader->bufferMask = parent->bufferMask;
   shader->textureMask = parent->textureMask;
   shader->samplerMask = parent->samplerMask;
+  shader->raytracerMask = parent->raytracerMask;
   shader->storageMask = parent->storageMask;
   shader->pushConstantSize = parent->pushConstantSize;
   shader->uniformSize = parent->uniformSize;
