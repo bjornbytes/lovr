@@ -4,6 +4,8 @@
 
 #pragma once
 
+struct Scanner;
+struct Anchor;
 struct Thread;
 union Variant;
 
@@ -21,6 +23,9 @@ typedef enum {
   EVENT_RECENTER,
   EVENT_RELOCATE,
   EVENT_MODELSCHANGED,
+  EVENT_SCAN,
+  EVENT_ANCHORFOUND,
+  EVENT_ANCHORLOST,
   EVENT_RESIZE,
   EVENT_KEYPRESSED,
   EVENT_KEYRELEASED,
@@ -56,6 +61,14 @@ typedef struct {
 typedef struct {
   bool mounted;
 } MountEvent;
+
+typedef struct {
+  struct Scanner* scanner;
+} ScanEvent;
+
+typedef struct {
+  struct Anchor* anchor;
+} AnchorEvent;
 
 typedef struct {
   float width;
@@ -119,6 +132,8 @@ typedef union {
   VisibleEvent visible;
   FocusEvent focus;
   MountEvent mount;
+  ScanEvent scan;
+  AnchorEvent anchor;
   ResizeEvent resize;
   KeyEvent key;
   TextEvent text;
