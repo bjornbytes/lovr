@@ -251,6 +251,7 @@ const luaL_Reg lovrPlaneAnchor[] = {
   { "getHeight", l_lovrAnchorGetHeight },
   { "getDimensions", l_lovrAnchorGetDimensions },
   { "getLabel", l_lovrAnchorGetLabel },
+  { "getMesh", l_lovrAnchorGetMesh },
   { "didMeshChange", l_lovrAnchorDidMeshChange },
   { "getMeshPose", l_lovrAnchorGetMeshPose },
   { "getVertexCount", l_lovrAnchorGetVertexCount },
@@ -294,6 +295,7 @@ const luaL_Reg lovrMeshAnchor[] = {
   { "getHeight", l_lovrAnchorGetHeight }, \
   { "getDepth", l_lovrAnchorGetDepth }, \
   { "getDimensions", l_lovrAnchorGetDimensions },
+  { "getMesh", l_lovrAnchorGetMesh },
   { "didMeshChange", l_lovrAnchorDidMeshChange },
   { "getMeshPose", l_lovrAnchorGetMeshPose },
   { "getVertexCount", l_lovrAnchorGetVertexCount },
