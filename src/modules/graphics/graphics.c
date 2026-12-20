@@ -639,6 +639,7 @@ static struct {
   _Atomic(Font*) defaultFont;
   Buffer* defaultBuffer;
   Texture* defaultTexture;
+  Raytracer* defaultRaytracer;
   Material* defaultMaterial;
   Sampler* defaultSamplers[2];
   _Atomic(Shader*) defaultShaders[DEFAULT_SHADER_COUNT];
@@ -821,6 +822,11 @@ bool lovrGraphicsInit(GraphicsConfig* config) {
   lovrRelease(image, lovrImageDestroy);
   if (!state.defaultTexture) goto fail;
 
+  if (state.features.rayQuery) {
+    state.defaultRaytracer = lovrRaytracerCreate(&(RaytracerInfo) { .capacity = 1 });
+    if (!state.defaultRaytracer) goto fail;
+  }
+
   // Default Material
 
   state.defaultMaterial = lovrMaterialCreate(NULL);
@@ -934,6 +940,7 @@ void lovrGraphicsDestroy(void) {
   lovrRelease(state.defaultFont, lovrFontDestroy);
   lovrRelease(state.defaultBuffer, lovrBufferDestroy);
   lovrRelease(state.defaultTexture, lovrTextureDestroy);
+  lovrRelease(state.defaultRaytracer, lovrRaytracerDestroy);
   lovrRelease(state.defaultMaterial, lovrMaterialDestroy);
   lovrRelease(state.defaultSamplers[0], lovrSamplerDestroy);
   lovrRelease(state.defaultSamplers[1], lovrSamplerDestroy);
@@ -7730,6 +7737,9 @@ void lovrPassSetShader(Pass* pass, Shader* shader) {
               bindings[i].texture.object = state.defaultTexture->gpu;
               bindings[i].texture.sampler = state.defaultSamplers[FILTER_LINEAR]->gpu;
             }
+            break;
+          case GPU_SLOT_TREE:
+            bindings[i].tree = state.defaultRaytracer->gpu;
             break;
           default: break;
         }
