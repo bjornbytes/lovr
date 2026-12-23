@@ -142,6 +142,8 @@ function lovr.errhand(message)
       width, height = select(3, layer:getViewport())
     else
       width, height = lovr.system.getWindowDimensions()
+      width = width * lovr.system.getWindowDensity()
+      height = height * lovr.system.getWindowDensity()
     end
 
     layout.message = {
