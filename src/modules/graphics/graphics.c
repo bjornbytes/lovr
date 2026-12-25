@@ -5677,7 +5677,7 @@ Model* lovrModelCreate(const ModelInfo* info) {
   if (meta->vertexCount > 0) {
     BufferInfo bufferInfo = {
       .format = (DataField[]) {
-        { .length = meta->vertexCount, .stride = sizeof(ModelVertex), .fieldCount = 5 },
+        { .length = meta->vertexCount, .stride = sizeof(ModelVertex), .fieldCount = 6 },
         { .name = "VertexPosition", .type = TYPE_F32x3, .offset = offsetof(ModelVertex, position) },
         { .name = "VertexNormal", .type = TYPE_SN10x3, .offset = offsetof(ModelVertex, normal) },
         { .name = "VertexUV", .type = TYPE_F32x2, .offset = offsetof(ModelVertex, uv) },
