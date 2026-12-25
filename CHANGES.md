@@ -10,6 +10,7 @@ dev
 - Fix crash when drawing skinned models with no skinned vertices.
 - Fix `lovr.mousemoved` to return correct mouse deltas when the mouse enters the window.
 - Fix crash when nothing is sent to a raytracer uniform.
+- Fix Model tangents.
 
 v0.19.1 - 2026-11-10
 ---
