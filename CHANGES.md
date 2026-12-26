@@ -11,6 +11,7 @@ dev
 - Fix `lovr.mousemoved` to return correct mouse deltas when the mouse enters the window.
 - Fix crash when nothing is sent to a raytracer uniform.
 - Fix Model tangents.
+- Fix issue when passing `nil` to `Pass:setBlendState`.
 
 v0.19.1 - 2026-11-10
 ---
