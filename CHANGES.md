@@ -81,6 +81,7 @@ dev
 - Fix issue where raytracers couldn't be sent to shader clones.
 - Fix crash when nothing is sent to a raytracer uniform.
 - Fix Model tangents.
+- Fix issue when passing `nil` to `Pass:setBlendState`.
 
 ### Deprecate
 

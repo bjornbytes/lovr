@@ -7572,6 +7572,7 @@ void lovrPassSetBlendState(Pass* pass, uint32_t index, bool enable, BlendState c
   if (!enable) {
     pass->pipeline->dirty |= pass->pipeline->info.color[index].blend.enabled;
     memset(&pass->pipeline->info.color[index].blend, 0, sizeof(gpu_blend_state));
+    return;
   }
 
   gpu_blend_state* blend = &pass->pipeline->info.color[index].blend;
