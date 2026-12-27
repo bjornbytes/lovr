@@ -3446,7 +3446,7 @@ bool gpu_init(gpu_config* config) {
       }
 
       // Sample counts
-      for (uint32_t i = 1; i <= 16; i++) {
+      for (uint32_t i = 1; i <= 16; i <<= 1) {
         VkPhysicalDeviceLimits* limits = &properties2.properties.limits;
         if (~limits->framebufferColorSampleCounts & i) continue;
         if (~limits->framebufferDepthSampleCounts & i) continue;

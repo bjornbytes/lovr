@@ -7127,9 +7127,12 @@ bool lovrPassSetCanvas(Pass* pass, Canvas* canvas) {
   lovrCheck(texture->height <= state.limits.renderSize[1], "Canvas height (%d) exceeds the renderSize limit of this GPU (%d)", texture->height, state.limits.renderSize[1]);
   lovrCheck(texture->layers <= state.limits.renderSize[2], "Canvas layer count (%d) exceeds the renderSize limit of this GPU (%d)", texture->layers, state.limits.renderSize[2]);
 
-  uint32_t samples = texture->samples > 1 ? texture->samples : MAX(canvas->samples, 1);
-  lovrCheck((samples & (samples - 1)) == 0, "Canvas sample count must be a power of 2");
-  lovrCheck(state.features.sampleCounts & samples, "This GPU does not support rendering to a canvas with this sample count (%d)", samples);
+  uint32_t samples = texture->samples;
+
+  if (samples == 1) {
+    while (samples < canvas->samples) samples <<= 1;
+    while (~state.features.sampleCounts & samples) samples >>= 1;
+  }
 
   for (uint32_t i = 0; i < 4 && color[i].texture; i++) {
     const TextureInfo* info = &color[i].texture->info;
