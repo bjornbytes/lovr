@@ -7121,18 +7121,18 @@ bool lovrPassSetCanvas(Pass* pass, Canvas* canvas) {
   Attachment* depth = &canvas->depth;
   const TextureInfo* texture = color->texture ? &color->texture->info : &depth->texture->info;
 
-  // Validation
-
-  lovrCheck(texture->width <= state.limits.renderSize[0], "Canvas width (%d) exceeds the renderSize limit of this GPU (%d)", texture->width, state.limits.renderSize[0]);
-  lovrCheck(texture->height <= state.limits.renderSize[1], "Canvas height (%d) exceeds the renderSize limit of this GPU (%d)", texture->height, state.limits.renderSize[1]);
-  lovrCheck(texture->layers <= state.limits.renderSize[2], "Canvas layer count (%d) exceeds the renderSize limit of this GPU (%d)", texture->layers, state.limits.renderSize[2]);
-
   uint32_t samples = texture->samples;
 
   if (samples == 1) {
     while (samples < canvas->samples) samples <<= 1;
     while (~state.features.sampleCounts & samples) samples >>= 1;
   }
+
+  // Validation
+
+  lovrCheck(texture->width <= state.limits.renderSize[0], "Canvas width (%d) exceeds the renderSize limit of this GPU (%d)", texture->width, state.limits.renderSize[0]);
+  lovrCheck(texture->height <= state.limits.renderSize[1], "Canvas height (%d) exceeds the renderSize limit of this GPU (%d)", texture->height, state.limits.renderSize[1]);
+  lovrCheck(texture->layers <= state.limits.renderSize[2], "Canvas layer count (%d) exceeds the renderSize limit of this GPU (%d)", texture->layers, state.limits.renderSize[2]);
 
   for (uint32_t i = 0; i < 4 && color[i].texture; i++) {
     const TextureInfo* info = &color[i].texture->info;
