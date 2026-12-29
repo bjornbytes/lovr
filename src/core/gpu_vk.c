@@ -4038,7 +4038,7 @@ static gpu_memory* allocate(gpu_memory_type type, VkMemoryRequirements info, VkD
   uint32_t blockSize = blockSizes[type];
   ASSERT(blockSize <= (GPU_MAX_PAGES * GPU_PAGE_SIZE), "Block size larger than allocator can handle") return NULL;
 
-  uint32_t align = MAX(info.alignment, GPU_PAGE_SIZE);
+  VkDeviceSize align = MAX(info.alignment, GPU_PAGE_SIZE);
   uint32_t requiredPages = ALIGN(info.size, align) / GPU_PAGE_SIZE;
 
   mtx_lock(&state.allocatorLock);
