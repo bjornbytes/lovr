@@ -12,6 +12,8 @@
 #else
 #include <dlfcn.h>
 
+#define MIN(x, y) (x < y ? x : y)
+
 struct wl_array;
 struct wl_interface;
 
@@ -44,11 +46,17 @@ static struct {
   struct xdg_wm_base* xdgBase;
   struct xdg_surface* xdgSurface;
   struct xdg_toplevel* window;
+  struct wl_seat* seat;
+  struct wl_pointer* pointer;
+  struct wl_surface* pointerSurface;
+  struct wl_keyboard* keyboard;
   fn_event* callback;
   uint32_t width;
   uint32_t height;
   bool fullscreen;
   bool visible;
+  double mouseX;
+  double mouseY;
 } state;
 #endif
 
@@ -60,6 +68,9 @@ void os_destroy(void) {
 #ifdef LOVR_USE_GLFW
   glfwTerminate();
 #else
+  if (state.keyboard) wl_keyboard_release(state.keyboard);
+  if (state.pointer) wl_pointer_release(state.pointer);
+  if (state.seat) wl_seat_destroy(state.seat);
   if (state.window) xdg_toplevel_destroy(state.window);
   if (state.xdgSurface) xdg_surface_destroy(state.xdgSurface);
   if (state.xdgBase) xdg_wm_base_destroy(state.xdgBase);
@@ -151,6 +162,8 @@ void os_poll_events(double wait) {
   wl_display_dispatch_timeout(state.display, timeout);
 }
 
+// xdg_wm_base
+
 static void xdg_wm_base_ping(void* data, struct xdg_wm_base* base, uint32_t serial) {
   xdg_wm_base_pong(state.xdgBase, serial);
 }
@@ -159,12 +172,99 @@ static const struct xdg_wm_base_listener xdg_wm_base_listener = {
   .ping = xdg_wm_base_ping
 };
 
+// wl_pointer
+
+static void wl_pointer_enter(void* data, struct wl_pointer* pointer, uint32_t serial, struct wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
+  if (surface == state.surface) {
+    state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = true });
+  }
+  state.pointerSurface = surface;
+}
+
+static void wl_pointer_leave(void* data, struct wl_pointer* pointer, uint32_t serial, struct wl_surface* surface) {
+  if (state.pointerSurface == state.surface) {
+    state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = true });
+  }
+  state.pointerSurface = NULL;
+}
+
+static void wl_pointer_motion(void* data, struct wl_pointer* pointer, uint32_t time, wl_fixed_t x, wl_fixed_t y) {
+  if (state.pointerSurface == state.surface) {
+    state.mouseX = wl_fixed_to_double(x);
+    state.mouseY = wl_fixed_to_double(y);
+    state.callback(&(os_event) { .type = OS_EVENT_MOUSE_MOVE, .x = state.mouseX, .y = state.mouseY });
+  }
+}
+
+static void wl_pointer_button(void* data, struct wl_pointer* pointer, uint32_t serial, uint32_t time, uint32_t button, uint32_t buttonState) {
+  state.callback(&(os_event) {
+    .type = buttonState == WL_POINTER_BUTTON_STATE_PRESSED ? OS_EVENT_MOUSE_DOWN : OS_EVENT_MOUSE_UP,
+    .button = button - 0x110
+  });
+}
+
+static void wl_pointer_axis(void* data, struct wl_pointer* pointer, uint32_t time, uint32_t axis, wl_fixed_t value) {
+  state.callback(&(os_event) {
+    .type = OS_EVENT_MOUSE_SCROLL,
+    .x = axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL ? wl_fixed_to_double(value) : 0.,
+    .y = axis == WL_POINTER_AXIS_VERTICAL_SCROLL ? wl_fixed_to_double(value) : 0.
+  });
+}
+
+static struct wl_pointer_listener wl_pointer_listener = {
+  .enter = wl_pointer_enter,
+  .leave = wl_pointer_leave,
+  .motion = wl_pointer_motion,
+  .button = wl_pointer_button,
+  .axis = wl_pointer_axis
+};
+
+// wl_keyboard
+
+static struct wl_keyboard_listener wl_keyboard_listener = {
+
+};
+
+// wl_seat
+
+static void wl_seat_capabilities(void* data, struct wl_seat* seat, enum wl_seat_capability capabilities) {
+  if ((capabilities & WL_SEAT_CAPABILITY_POINTER) && !state.pointer) {
+    state.pointer = wl_seat_get_pointer(seat);
+    wl_pointer_add_listener(state.pointer, &wl_pointer_listener, NULL);
+  } else if ((~capabilities & WL_SEAT_CAPABILITY_POINTER) && state.pointer) {
+    wl_pointer_release(state.pointer);
+    state.pointer = NULL;
+  }
+
+  if ((capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && !state.keyboard) {
+    state.keyboard = wl_seat_get_keyboard(seat);
+    //wl_keyboard_add_listener(state.keyboard, &wl_keyboard_listener, NULL);
+  } else if ((~capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && state.keyboard) {
+    wl_keyboard_release(state.keyboard);
+    state.keyboard = NULL;
+  }
+}
+
+static void wl_seat_name(void* data, struct wl_seat* seat, const char* name) {
+  //
+}
+
+static const struct wl_seat_listener wl_seat_listener = {
+  .capabilities = wl_seat_capabilities,
+  .name = wl_seat_name
+};
+
+// wl_registry
+
 static void wl_registry_global(void* data, struct wl_registry* registry, uint32_t name, const char* interface, uint32_t version) {
   if (!strcmp(interface, "wl_compositor")) {
-    state.compositor = wl_registry_bind(registry, name, &wl_compositor_interface, version);
+    state.compositor = wl_registry_bind(registry, name, &wl_compositor_interface, MIN(7, version));
   } else if (!strcmp(interface, "xdg_wm_base")) {
-    state.xdgBase = wl_registry_bind(registry, name, &xdg_wm_base_interface, 1);
+    state.xdgBase = wl_registry_bind(registry, name, &xdg_wm_base_interface, MIN(7, version));
     xdg_wm_base_add_listener(state.xdgBase, &xdg_wm_base_listener, NULL);
+  } else if (!strcmp(interface, "wl_seat") && !state.seat) {
+    state.seat = wl_registry_bind(registry, name, &wl_seat_interface, MIN(4, version));
+    wl_seat_add_listener(state.seat, &wl_seat_listener, NULL);
   }
 }
 
@@ -177,6 +277,8 @@ static const struct wl_registry_listener wl_registry_listener = {
   wl_registry_global_remove
 };
 
+// xdg_surface
+
 static void xdg_surface_configure(void* data, struct xdg_surface* surface, uint32_t serial) {
   xdg_surface_ack_configure(surface, serial);
 }
@@ -184,6 +286,8 @@ static void xdg_surface_configure(void* data, struct xdg_surface* surface, uint3
 static const struct xdg_surface_listener xdg_surface_listener = {
   .configure = xdg_surface_configure
 };
+
+// xdg_toplevel
 
 static void xdg_toplevel_configure(void* data, struct xdg_toplevel* window, int32_t width, int32_t height, struct wl_array* states) {
   if (width > 0 && height > 0 && (state.width != width || state.height != height)) {
@@ -214,9 +318,19 @@ static void xdg_toplevel_close(void* data, struct xdg_toplevel* window) {
   state.callback(&(os_event) { .type = OS_EVENT_QUIT });
 }
 
+static void xdg_toplevel_configure_bounds(void* data, struct xdg_toplevel* toplevel, int32_t width, int32_t height) {
+  //
+}
+
+static void xdg_toplevel_wm_capabilities(void* data, struct xdg_toplevel* toplevel, struct wl_array* capabilities) {
+  //
+}
+
 static const struct xdg_toplevel_listener xdg_toplevel_listener = {
   .configure = xdg_toplevel_configure,
-  .close = xdg_toplevel_close
+  .close = xdg_toplevel_close,
+  .configure_bounds = xdg_toplevel_configure_bounds,
+  .wm_capabilities = xdg_toplevel_wm_capabilities
 };
 
 bool os_window_open(const os_window_config* config) {
@@ -332,7 +446,8 @@ void os_window_message_box(const char* message) {
 }
 
 void os_get_mouse_position(double* x, double* y) {
-  //
+  *x = state.mouseX;
+  *y = state.mouseY;
 }
 
 os_mouse_mode os_get_mouse_mode(void) {
