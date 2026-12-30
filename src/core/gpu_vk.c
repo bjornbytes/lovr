@@ -21,6 +21,7 @@
 #define VK_USE_PLATFORM_METAL_EXT
 #elif defined(__linux__) && !defined(__ANDROID__)
 #define VK_USE_PLATFORM_XCB_KHR
+#define VK_USE_PLATFORM_WAYLAND_KHR
 #endif
 
 #define VK_NO_PROTOTYPES
@@ -1044,15 +1045,30 @@ bool gpu_surface_init(gpu_surface_info* info) {
     return false;
   }
 #elif defined(__linux__) && !defined(__ANDROID__)
-  VkXcbSurfaceCreateInfoKHR surfaceInfo = {
-    .sType = VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR,
-    .connection = (xcb_connection_t*) info->xcb.connection,
-    .window = (xcb_window_t) info->xcb.window
-  };
-  GPU_DECLARE(vkCreateXcbSurfaceKHR);
-  GPU_LOAD_INSTANCE(vkCreateXcbSurfaceKHR);
-  VK(vkCreateXcbSurfaceKHR(state.instance, &surfaceInfo, NULL, &surface->handle), "vkCreateXcbSurfaceKHR") {
-    return false;
+  if (state.config.vk.wayland) {
+    VkWaylandSurfaceCreateInfoKHR surfaceInfo = {
+      .sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
+      .display = (struct wl_display*) info->wl.display,
+      .surface = (struct wl_surface*) info->wl.surface
+    };
+
+    GPU_DECLARE(vkCreateWaylandSurfaceKHR);
+    GPU_LOAD_INSTANCE(vkCreateWaylandSurfaceKHR);
+    VK(vkCreateWaylandSurfaceKHR(state.instance, &surfaceInfo, NULL, &surface->handle), "vkCreateWaylandSurfaceKHR") {
+      return false;
+    }
+  } else {
+    VkXcbSurfaceCreateInfoKHR surfaceInfo = {
+      .sType = VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR,
+      .connection = (xcb_connection_t*) info->xcb.connection,
+      .window = (xcb_window_t) info->xcb.window
+    };
+
+    GPU_DECLARE(vkCreateXcbSurfaceKHR);
+    GPU_LOAD_INSTANCE(vkCreateXcbSurfaceKHR);
+    VK(vkCreateXcbSurfaceKHR(state.instance, &surfaceInfo, NULL, &surface->handle), "vkCreateXcbSurfaceKHR") {
+      return false;
+    }
   }
 #endif
 
@@ -1127,8 +1143,6 @@ bool gpu_surface_resize(uint32_t width, uint32_t height) {
   gpu_surface* surface = &state.surface;
 
   surface->valid = false;
-  surface->width = 0;
-  surface->height = 0;
 
   if (surface->swapchain) {
     VK(vkDeviceWaitIdle(state.device), "vkDeviceWaitIdle") {
@@ -1143,6 +1157,10 @@ bool gpu_surface_resize(uint32_t width, uint32_t height) {
   if (width == ~0u || height == ~0u) {
     width = surface->capabilities.currentExtent.width;
     height = surface->capabilities.currentExtent.height;
+
+    // Current extent is ~0u on wayland
+    if (width == ~0u) width = surface->width;
+    if (height == ~0u) height = surface->height;
   }
 
   width = MIN(width, surface->capabilities.maxImageExtent.width);
@@ -3028,7 +3046,8 @@ bool gpu_init(gpu_config* config) {
 #elif defined(__APPLE__)
       { "VK_EXT_metal_surface", true, &state.extensions.surfaceOS },
 #elif defined(__linux__) && !defined(__ANDROID__)
-      { "VK_KHR_xcb_surface", true, &state.extensions.surfaceOS },
+      { "VK_KHR_xcb_surface", !config->vk.wayland, &state.extensions.surfaceOS },
+      { "VK_KHR_wayland_surface", config->vk.wayland, &state.extensions.surfaceOS },
 #endif
     };
 
@@ -4038,7 +4057,7 @@ static gpu_memory* allocate(gpu_memory_type type, VkMemoryRequirements info, VkD
   uint32_t blockSize = blockSizes[type];
   ASSERT(blockSize <= (GPU_MAX_PAGES * GPU_PAGE_SIZE), "Block size larger than allocator can handle") return NULL;
 
-  uint32_t align = MAX(info.alignment, GPU_PAGE_SIZE);
+  VkDeviceSize align = MAX(info.alignment, GPU_PAGE_SIZE);
   uint32_t requiredPages = ALIGN(info.size, align) / GPU_PAGE_SIZE;
 
   mtx_lock(&state.allocatorLock);
@@ -4136,7 +4155,7 @@ static gpu_memory* allocate(gpu_memory_type type, VkMemoryRequirements info, VkD
 
       // Memory only receives an allocator if it can host multiple allocations
       // (i.e. it has a fixed block size and this block is not full/oversized)
-      if (blockSize && (requiredPages * GPU_PAGE_SIZE) < blockSize) {
+      if (blockSize && ((uint64_t) requiredPages * GPU_PAGE_SIZE) < blockSize) {
         allocator->block = memory;
 
         // Mark the initial region

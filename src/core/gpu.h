@@ -300,6 +300,10 @@ typedef struct {
       uintptr_t connection;
       uintptr_t window;
     } xcb;
+    struct {
+      uintptr_t display;
+      uintptr_t surface;
+    } wl;
   };
 } gpu_surface_info;
 
@@ -874,6 +878,7 @@ typedef struct {
     uint32_t (*createDevice)(void* instance, void* devceCreateInfo, void* allocator, uintptr_t device, void* getInstanceProcAddr);
     void* cacheData;
     size_t cacheSize;
+    bool wayland;
   } vk;
 } gpu_config;
 

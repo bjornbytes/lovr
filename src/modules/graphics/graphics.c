@@ -3,7 +3,6 @@
 #include "data/image.h"
 #include "data/modelData.h"
 #include "data/rasterizer.h"
-#include "event/event.h"
 #include "headset/headset.h"
 #include "math/math.h"
 #include "timer/timer.h"
@@ -717,7 +716,10 @@ bool lovrGraphicsInit(GraphicsConfig* config) {
 #if defined(LOVR_VK) && !defined(LOVR_DISABLE_HEADSET)
     .vk.getPhysicalDevice = lovrHeadsetIsConnected() ? lovrHeadsetGetVulkanPhysicalDevice : NULL,
     .vk.createInstance = lovrHeadsetIsConnected() ? lovrHeadsetCreateVulkanInstance : NULL,
-    .vk.createDevice = lovrHeadsetIsConnected() ? lovrHeadsetCreateVulkanDevice : NULL
+    .vk.createDevice = lovrHeadsetIsConnected() ? lovrHeadsetCreateVulkanDevice : NULL,
+#endif
+#ifndef LOVR_USE_GLFW
+    .vk.wayland = true
 #endif
   };
 
@@ -2484,8 +2486,13 @@ bool lovrGraphicsGetWindowTexture(Texture** texture) {
 #elif defined(__APPLE__)
       .macos.layer = os_get_ca_metal_layer()
 #elif defined(__linux__) && !defined(__ANDROID__)
+ #ifdef LOVR_USE_GLFW
       .xcb.connection = os_get_xcb_connection(),
       .xcb.window = os_get_xcb_window()
+ #else
+      .wl.display = os_get_wl_display(),
+      .wl.surface = os_get_wl_surface()
+ #endif
 #endif
     };
 

@@ -9,6 +9,47 @@
 
 #ifdef LOVR_USE_GLFW
 #include "os_glfw.h"
+#else
+#include <dlfcn.h>
+
+struct wl_array;
+struct wl_interface;
+
+static struct wl_proxy* (*wl_proxy_marshal_flags)(struct wl_proxy*, uint32_t, const struct wl_interface*, uint32_t, uint32_t, ...);
+static void (*wl_proxy_destroy)(struct wl_proxy*);
+static int (*wl_proxy_add_listener)(struct wl_proxy*, void (**)(void), void*);
+static void (*wl_proxy_set_user_data)(struct wl_proxy*, void*);
+static void* (*wl_proxy_get_user_data)(struct wl_proxy*);
+static uint32_t (*wl_proxy_get_version)(struct wl_proxy*);
+static struct wl_display* (*wl_display_connect)(const char*);
+static void (*wl_display_disconnect)(struct wl_display*);
+static int (*wl_display_dispatch_timeout)(struct wl_display*, const struct timespec*);
+static int (*wl_display_dispatch_pending)(struct wl_display*);
+static int (*wl_display_get_error)(struct wl_display*);
+static int (*wl_display_roundtrip)(struct wl_display*);
+static int (*wl_display_prepare_read)(struct wl_display*);
+
+#define WAYLAND_CLIENT_H
+#define WL_MARSHAL_FLAG_DESTROY (1 << 0)
+#include "wayland/wayland.h"
+#include "wayland/xdg-shell.h"
+#include <wayland-client-protocol.h>
+
+static struct {
+  void* wayland;
+  struct wl_display* display;
+  struct wl_registry* registry;
+  struct wl_compositor* compositor;
+  struct wl_surface* surface;
+  struct xdg_wm_base* xdgBase;
+  struct xdg_surface* xdgSurface;
+  struct xdg_toplevel* window;
+  fn_event* callback;
+  uint32_t width;
+  uint32_t height;
+  bool fullscreen;
+  bool visible;
+} state;
 #endif
 
 bool os_init(void) {
@@ -18,6 +59,16 @@ bool os_init(void) {
 void os_destroy(void) {
 #ifdef LOVR_USE_GLFW
   glfwTerminate();
+#else
+  if (state.window) xdg_toplevel_destroy(state.window);
+  if (state.xdgSurface) xdg_surface_destroy(state.xdgSurface);
+  if (state.xdgBase) xdg_wm_base_destroy(state.xdgBase);
+  if (state.surface) wl_surface_destroy(state.surface);
+  if (state.compositor) wl_compositor_release(state.compositor);
+  if (state.registry) wl_registry_destroy(state.registry);
+  if (state.display) wl_display_disconnect(state.display);
+  if (state.wayland) dlclose(state.wayland);
+  memset(&state, 0, sizeof(state));
 #endif
 }
 
@@ -68,6 +119,231 @@ void os_thread_set_name(const char* name) {
   pthread_setname_np(pthread_self(), name);
 #endif
 }
+
+#ifndef LOVR_USE_GLFW
+const char* os_get_clipboard_text(void) {
+  return NULL;
+}
+
+void os_set_clipboard_text(const char* text) {
+  //
+}
+
+void os_on_event(fn_event* callback) {
+  state.callback = callback;
+}
+
+void os_poll_events(double wait) {
+  if (!state.display) return;
+
+  struct timespec t, *timeout = &t;
+  if (wait < 0. || isinf(wait)) {
+    timeout = NULL;
+  } else if (wait == 0.) {
+    memset(&t, 0, sizeof(t));
+  } else {
+    double seconds;
+    t.tv_nsec = (time_t) (modf(wait, &seconds) * 1e9 + .5);
+    t.tv_sec = (time_t) seconds;
+  }
+
+  wl_display_dispatch_pending(state.display);
+  wl_display_dispatch_timeout(state.display, timeout);
+}
+
+static void xdg_wm_base_ping(void* data, struct xdg_wm_base* base, uint32_t serial) {
+  xdg_wm_base_pong(state.xdgBase, serial);
+}
+
+static const struct xdg_wm_base_listener xdg_wm_base_listener = {
+  .ping = xdg_wm_base_ping
+};
+
+static void wl_registry_global(void* data, struct wl_registry* registry, uint32_t name, const char* interface, uint32_t version) {
+  if (!strcmp(interface, "wl_compositor")) {
+    state.compositor = wl_registry_bind(registry, name, &wl_compositor_interface, version);
+  } else if (!strcmp(interface, "xdg_wm_base")) {
+    state.xdgBase = wl_registry_bind(registry, name, &xdg_wm_base_interface, 1);
+    xdg_wm_base_add_listener(state.xdgBase, &xdg_wm_base_listener, NULL);
+  }
+}
+
+static void wl_registry_global_remove(void* data, struct wl_registry* registry, uint32_t name) {
+  //
+}
+
+static const struct wl_registry_listener wl_registry_listener = {
+  wl_registry_global,
+  wl_registry_global_remove
+};
+
+static void xdg_surface_configure(void* data, struct xdg_surface* surface, uint32_t serial) {
+  xdg_surface_ack_configure(surface, serial);
+}
+
+static const struct xdg_surface_listener xdg_surface_listener = {
+  .configure = xdg_surface_configure
+};
+
+static void xdg_toplevel_configure(void* data, struct xdg_toplevel* window, int32_t width, int32_t height, struct wl_array* states) {
+  if (width > 0 && height > 0 && (state.width != width || state.height != height)) {
+    state.width = width;
+    state.height = height;
+    state.callback(&(os_event) { .type = OS_EVENT_RESIZE, .width = width, .height = height });
+  }
+
+  bool fullscreen = false;
+  bool visible = true;
+
+  enum xdg_toplevel_state* windowState;
+  wl_array_for_each(windowState, states) {
+    switch (*windowState) {
+      case XDG_TOPLEVEL_STATE_FULLSCREEN: fullscreen = true; break;
+      case XDG_TOPLEVEL_STATE_SUSPENDED: visible = false; break;
+      default: break;
+    }
+  }
+
+  if (visible != state.visible) {
+    state.visible = visible;
+    state.callback(&(os_event) { .type = OS_EVENT_VISIBLE, .visible = visible });
+  }
+}
+
+static void xdg_toplevel_close(void* data, struct xdg_toplevel* window) {
+  state.callback(&(os_event) { .type = OS_EVENT_QUIT });
+}
+
+static const struct xdg_toplevel_listener xdg_toplevel_listener = {
+  .configure = xdg_toplevel_configure,
+  .close = xdg_toplevel_close
+};
+
+bool os_window_open(const os_window_config* config) {
+  if (state.display) {
+    return true;
+  }
+
+  if (!state.wayland) {
+    void* library = dlopen("libwayland-client.so", RTLD_NOW | RTLD_LOCAL);
+    if (!library) return false;
+    state.wayland = library;
+
+    wl_proxy_marshal_flags = dlsym(library, "wl_proxy_marshal_flags");
+    wl_proxy_destroy = dlsym(library, "wl_proxy_destroy");
+    wl_proxy_add_listener = dlsym(library, "wl_proxy_add_listener");
+    wl_proxy_set_user_data = dlsym(library, "wl_proxy_set_user_data");
+    wl_proxy_get_user_data = dlsym(library, "wl_proxy_get_user_data");
+    wl_proxy_get_version = dlsym(library, "wl_proxy_get_version");
+    wl_display_connect = dlsym(library, "wl_display_connect");
+    wl_display_disconnect = dlsym(library, "wl_display_disconnect");
+    wl_display_dispatch_timeout = dlsym(library, "wl_display_dispatch_timeout");
+    wl_display_dispatch_pending = dlsym(library, "wl_display_dispatch_pending");
+    wl_display_get_error = dlsym(library, "wl_display_get_error");
+    wl_display_roundtrip = dlsym(library, "wl_display_roundtrip");
+    wl_display_prepare_read = dlsym(library, "wl_display_prepare_read");
+  }
+
+  state.display = wl_display_connect(NULL);
+  if (!state.display) return false;
+
+  state.registry = wl_display_get_registry(state.display);
+  if (!state.registry) return false;
+
+  wl_registry_add_listener(state.registry, &wl_registry_listener, NULL);
+  wl_display_roundtrip(state.display);
+
+  state.surface = wl_compositor_create_surface(state.compositor);
+  if (!state.surface) return false;
+
+  state.xdgSurface = xdg_wm_base_get_xdg_surface(state.xdgBase, state.surface);
+  if (!state.xdgSurface) return false;
+
+  xdg_surface_add_listener(state.xdgSurface, &xdg_surface_listener, NULL);
+
+  state.window = xdg_surface_get_toplevel(state.xdgSurface);
+  if (!state.window) return false;
+
+  xdg_toplevel_add_listener(state.window, &xdg_toplevel_listener, NULL);
+  xdg_toplevel_set_app_id(state.window, "lovr");
+  xdg_toplevel_set_title(state.window, config->title);
+
+  if (config->fullscreen) {
+    xdg_toplevel_set_fullscreen(state.window, NULL);
+    state.fullscreen = true;
+  } else {
+    xdg_toplevel_set_min_size(state.window, config->width, config->height);
+    xdg_toplevel_set_max_size(state.window, config->width, config->height);
+  }
+
+  state.visible = true;
+
+  wl_surface_commit(state.surface);
+  wl_display_roundtrip(state.display);
+
+  return true;
+}
+
+bool os_window_is_open(void) {
+  return state.window;
+}
+
+bool os_window_is_visible(void) {
+  return state.visible;
+}
+
+bool os_window_is_hovered(void) {
+  return false;
+}
+
+bool os_window_is_focused(void) {
+  return false;
+}
+
+bool os_window_is_fullscreen(void) {
+  return state.fullscreen;
+}
+
+void os_window_set_fullscreen(bool fullscreen) {
+  if (fullscreen) {
+    xdg_toplevel_set_fullscreen(state.window, NULL);
+    state.fullscreen = true;
+  } else {
+    xdg_toplevel_unset_fullscreen(state.window);
+    state.fullscreen = false;
+  }
+}
+
+void os_window_get_size(uint32_t* width, uint32_t* height) {
+  if (state.window) {
+    *width = state.width;
+    *height = state.height;
+  } else {
+    *width = *height = 0;
+  }
+}
+
+float os_window_get_pixel_density(void) {
+  return 1.f;
+}
+
+void os_window_message_box(const char* message) {
+  //
+}
+
+void os_get_mouse_position(double* x, double* y) {
+  //
+}
+
+os_mouse_mode os_get_mouse_mode(void) {
+  return OS_MOUSE_NORMAL;
+}
+
+void os_set_mouse_mode(os_mouse_mode mode) {
+  //
+}
+
+#endif
 
 size_t os_get_home_directory(char* buffer, size_t size) {
   const char* path = getenv("HOME");
@@ -133,3 +409,13 @@ size_t os_get_bundle_path(char* buffer, size_t size, const char** root) {
   *root = NULL;
   return os_get_executable_path(buffer, size);
 }
+
+#ifndef LOVR_USE_GLFW
+uintptr_t os_get_wl_display(void) {
+  return (uintptr_t) state.display;
+}
+
+uintptr_t os_get_wl_surface(void) {
+  return (uintptr_t) state.surface;
+}
+#endif
