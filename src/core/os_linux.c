@@ -329,8 +329,36 @@ static void wl_pointer_axis(void* data, struct wl_pointer* pointer, uint32_t tim
   state.callback(&(os_event) {
     .type = OS_EVENT_MOUSE_SCROLL,
     .x = axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL ? wl_fixed_to_double(value) : 0.,
-    .y = axis == WL_POINTER_AXIS_VERTICAL_SCROLL ? wl_fixed_to_double(value) : 0.
+    .y = axis == WL_POINTER_AXIS_VERTICAL_SCROLL ? -wl_fixed_to_double(value) : 0.
   });
+}
+
+static void wl_pointer_frame(void* data, struct wl_pointer* pointer) {
+  //
+}
+
+static void wl_pointer_axis_source(void* data, struct wl_pointer* pointer, uint32_t axis_source) {
+  //
+}
+
+static void wl_pointer_axis_stop(void* data, struct wl_pointer* pointer, uint32_t time, uint32_t axis) {
+  //
+}
+
+static void wl_pointer_axis_discrete(void* data, struct wl_pointer* pointer, uint32_t axis, int32_t discrete) {
+  //
+}
+
+static void wl_pointer_axis_value120(void* data, struct wl_pointer* pointer, uint32_t axis, int32_t value120) {
+  //
+}
+
+static void wl_pointer_axis_relative_direction(void* data, struct wl_pointer* pointer, uint32_t axis, uint32_t direction) {
+  //
+}
+
+static void wl_pointer_warp(void* data, struct wl_pointer* pointer, wl_fixed_t x, wl_fixed_t y) {
+  //
 }
 
 static struct wl_pointer_listener wl_pointer_listener = {
@@ -338,7 +366,13 @@ static struct wl_pointer_listener wl_pointer_listener = {
   .leave = wl_pointer_leave,
   .motion = wl_pointer_motion,
   .button = wl_pointer_button,
-  .axis = wl_pointer_axis
+  .axis = wl_pointer_axis,
+  .frame = wl_pointer_frame,
+  .axis_source = wl_pointer_axis_source,
+  .axis_stop = wl_pointer_axis_stop,
+  .axis_value120 = wl_pointer_axis_value120,
+  .axis_relative_direction = wl_pointer_axis_relative_direction,
+  .warp = wl_pointer_warp
 };
 
 // wl_keyboard
@@ -546,7 +580,7 @@ static void wl_registry_global(void* data, struct wl_registry* registry, uint32_
     state.xdgBase = wl_registry_bind(registry, name, &xdg_wm_base_interface, MIN(7, version));
     xdg_wm_base_add_listener(state.xdgBase, &xdg_wm_base_listener, NULL);
   } else if (!strcmp(interface, "wl_seat") && !state.seat) {
-    state.seat = wl_registry_bind(registry, name, &wl_seat_interface, MIN(4, version));
+    state.seat = wl_registry_bind(registry, name, &wl_seat_interface, MIN(11, version));
     wl_seat_add_listener(state.seat, &wl_seat_listener, NULL);
   } else if (!strcmp(interface, "wp_viewporter")) {
     state.viewporter = wl_registry_bind(registry, name, &wp_viewporter_interface, 1);
