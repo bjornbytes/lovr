@@ -295,6 +295,8 @@ static void wl_pointer_enter(void* data, struct wl_pointer* pointer, uint32_t se
   if (surface == state.surface) {
     state.hovered = true;
     state.pointerEnterSerial = serial;
+    state.mouseX = wl_fixed_to_double(x);
+    state.mouseY = wl_fixed_to_double(y);
     state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = true });
     updateCursor();
   }
