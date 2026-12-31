@@ -37,6 +37,9 @@ static int (*wl_display_prepare_read)(struct wl_display*);
 #include "wayland/xdg-shell.h"
 #include "wayland/viewporter.h"
 #include "wayland/fractional-scale-v1.h"
+#include "wayland/pointer-constraints-unstable-v1.h"
+#include "wayland/relative-pointer-unstable-v1.h"
+#include "wayland/cursor-shape-v1.h"
 #include <wayland-client-protocol.h>
 
 #include <xkbcommon/xkbcommon.h>
@@ -78,6 +81,12 @@ static struct {
   struct wp_viewport* viewport;
   struct wp_fractional_scale_manager_v1* scaleManager;
   struct wp_fractional_scale_v1* scaler;
+  struct wp_cursor_shape_manager_v1* cursorShapeManager;
+  struct wp_cursor_shape_device_v1* cursorShaper;
+  struct zwp_relative_pointer_manager_v1* relativePointerManager;
+  struct zwp_pointer_constraints_v1* constrainer;
+  struct zwp_relative_pointer_v1* relativePointer;
+  struct zwp_locked_pointer_v1* lockedPointer;
   struct wl_seat* seat;
   struct wl_pointer* pointer;
   struct wl_surface* pointerSurface;
@@ -97,6 +106,10 @@ static struct {
   bool focused;
   double mouseX;
   double mouseY;
+  double relativeMouseX;
+  double relativeMouseY;
+  uint32_t pointerEnterSerial;
+  os_mouse_mode mouseMode;
 } state;
 #endif
 
@@ -116,6 +129,12 @@ void os_destroy(void) {
   if (state.keyboard) wl_keyboard_release(state.keyboard);
   if (state.pointer) wl_pointer_release(state.pointer);
   if (state.seat) wl_seat_destroy(state.seat);
+  if (state.lockedPointer) zwp_locked_pointer_v1_destroy(state.lockedPointer);
+  if (state.relativePointer) zwp_relative_pointer_v1_destroy(state.relativePointer);
+  if (state.constrainer) zwp_pointer_constraints_v1_destroy(state.constrainer);
+  if (state.relativePointerManager) zwp_relative_pointer_manager_v1_destroy(state.relativePointerManager);
+  if (state.cursorShaper) wp_cursor_shape_device_v1_destroy(state.cursorShaper);
+  if (state.cursorShapeManager) wp_cursor_shape_manager_v1_destroy(state.cursorShapeManager);
   if (state.scaler) wp_fractional_scale_v1_destroy(state.scaler);
   if (state.scaleManager) wp_fractional_scale_manager_v1_destroy(state.scaleManager);
   if (state.viewport) wp_viewport_destroy(state.viewport);
@@ -222,22 +241,71 @@ static const struct xdg_wm_base_listener xdg_wm_base_listener = {
   .ping = xdg_wm_base_ping
 };
 
+// zwp_relative_pointer_v1
+
+static void zwp_relative_pointer_v1_relative_motion(void* data, struct zwp_relative_pointer_v1* relativePointer, uint32_t timehi, uint32_t timelo, wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t dxRaw, wl_fixed_t dyRaw) {
+  state.relativeMouseX += wl_fixed_to_double(dxRaw);
+  state.relativeMouseY += wl_fixed_to_double(dyRaw);
+  state.callback(&(os_event) {
+    .type = OS_EVENT_MOUSE_MOVE,
+    .x = state.relativeMouseX,
+    .y = state.relativeMouseY
+  });
+}
+
+static const struct zwp_relative_pointer_v1_listener zwp_relative_pointer_v1_listener = {
+  .relative_motion = zwp_relative_pointer_v1_relative_motion
+};
+
 // wl_pointer
 
+static void updateCursor() {
+  if (!state.pointer || state.pointerSurface != state.surface) {
+    return;
+  }
+
+  if (state.mouseMode == OS_MOUSE_NORMAL && state.lockedPointer) {
+    zwp_relative_pointer_v1_destroy(state.relativePointer);
+    zwp_locked_pointer_v1_destroy(state.lockedPointer);
+    state.relativePointer = NULL;
+    state.lockedPointer = NULL;
+  } else if (state.mouseMode == OS_MOUSE_RELATIVE && !state.lockedPointer && state.constrainer && state.relativePointerManager) {
+    state.relativePointer = zwp_relative_pointer_manager_v1_get_relative_pointer(state.relativePointerManager, state.pointer);
+    zwp_relative_pointer_v1_add_listener(state.relativePointer, &zwp_relative_pointer_v1_listener, NULL);
+    state.lockedPointer = zwp_pointer_constraints_v1_lock_pointer(state.constrainer, state.surface, state.pointer, NULL, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_ONESHOT);
+    state.relativeMouseX = state.mouseX;
+    state.relativeMouseY = state.mouseY;
+  }
+
+  if (state.cursorShapeManager && !state.cursorShaper) {
+    state.cursorShaper = wp_cursor_shape_manager_v1_get_pointer(state.cursorShapeManager, state.pointer);
+  }
+
+  if (state.cursorShaper) {
+    if (state.lockedPointer) {
+      wl_pointer_set_cursor(state.pointer, state.pointerEnterSerial, NULL, 0, 0);
+    } else {
+      wp_cursor_shape_device_v1_set_shape(state.cursorShaper, state.pointerEnterSerial, WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
+    }
+  }
+}
+
 static void wl_pointer_enter(void* data, struct wl_pointer* pointer, uint32_t serial, struct wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
+  state.pointerSurface = surface;
   if (surface == state.surface) {
     state.hovered = true;
+    state.pointerEnterSerial = serial;
     state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = true });
+    updateCursor();
   }
-  state.pointerSurface = surface;
 }
 
 static void wl_pointer_leave(void* data, struct wl_pointer* pointer, uint32_t serial, struct wl_surface* surface) {
   if (state.pointerSurface == state.surface) {
     state.hovered = false;
     state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = false });
+    state.pointerSurface = NULL;
   }
-  state.pointerSurface = NULL;
 }
 
 static void wl_pointer_motion(void* data, struct wl_pointer* pointer, uint32_t time, wl_fixed_t x, wl_fixed_t y) {
@@ -482,6 +550,12 @@ static void wl_registry_global(void* data, struct wl_registry* registry, uint32_
     state.viewporter = wl_registry_bind(registry, name, &wp_viewporter_interface, 1);
   } else if (!strcmp(interface, "wp_fractional_scale_manager_v1")) {
     state.scaleManager = wl_registry_bind(registry, name, &wp_fractional_scale_manager_v1_interface, 1);
+  } else if (!strcmp(interface, "zwp_pointer_constraints_v1")) {
+    state.constrainer = wl_registry_bind(registry, name, &zwp_pointer_constraints_v1_interface, 1);
+  } else if (!strcmp(interface, "zwp_relative_pointer_manager_v1")) {
+    state.relativePointerManager = wl_registry_bind(registry, name, &zwp_relative_pointer_manager_v1_interface, 1);
+  } else if (!strcmp(interface, "wp_cursor_shape_manager_v1")) {
+    state.cursorShapeManager = wl_registry_bind(registry, name, &wp_cursor_shape_manager_v1_interface, 1);
   }
 }
 
@@ -742,11 +816,12 @@ void os_get_mouse_position(double* x, double* y) {
 }
 
 os_mouse_mode os_get_mouse_mode(void) {
-  return OS_MOUSE_NORMAL;
+  return state.mouseMode;
 }
 
 void os_set_mouse_mode(os_mouse_mode mode) {
-  //
+  state.mouseMode = mode;
+  updateCursor();
 }
 
 #endif
