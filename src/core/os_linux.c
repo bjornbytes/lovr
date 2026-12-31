@@ -35,6 +35,8 @@ static int (*wl_display_prepare_read)(struct wl_display*);
 #define WL_MARSHAL_FLAG_DESTROY (1 << 0)
 #include "wayland/wayland.h"
 #include "wayland/xdg-shell.h"
+#include "wayland/viewporter.h"
+#include "wayland/fractional-scale-v1.h"
 #include <wayland-client-protocol.h>
 
 #include <xkbcommon/xkbcommon.h>
@@ -72,6 +74,10 @@ static struct {
   struct xdg_wm_base* xdgBase;
   struct xdg_surface* xdgSurface;
   struct xdg_toplevel* window;
+  struct wp_viewporter* viewporter;
+  struct wp_viewport* viewport;
+  struct wp_fractional_scale_manager_v1* scaleManager;
+  struct wp_fractional_scale_v1* scaler;
   struct wl_seat* seat;
   struct wl_pointer* pointer;
   struct wl_surface* pointerSurface;
@@ -84,6 +90,7 @@ static struct {
   fn_event* callback;
   uint32_t width;
   uint32_t height;
+  float density;
   bool fullscreen;
   bool visible;
   bool hovered;
@@ -109,6 +116,10 @@ void os_destroy(void) {
   if (state.keyboard) wl_keyboard_release(state.keyboard);
   if (state.pointer) wl_pointer_release(state.pointer);
   if (state.seat) wl_seat_destroy(state.seat);
+  if (state.scaler) wp_fractional_scale_v1_destroy(state.scaler);
+  if (state.scaleManager) wp_fractional_scale_manager_v1_destroy(state.scaleManager);
+  if (state.viewport) wp_viewport_destroy(state.viewport);
+  if (state.viewporter) wp_viewporter_destroy(state.viewporter);
   if (state.window) xdg_toplevel_destroy(state.window);
   if (state.xdgSurface) xdg_surface_destroy(state.xdgSurface);
   if (state.xdgBase) xdg_wm_base_destroy(state.xdgBase);
@@ -467,6 +478,10 @@ static void wl_registry_global(void* data, struct wl_registry* registry, uint32_
   } else if (!strcmp(interface, "wl_seat") && !state.seat) {
     state.seat = wl_registry_bind(registry, name, &wl_seat_interface, MIN(4, version));
     wl_seat_add_listener(state.seat, &wl_seat_listener, NULL);
+  } else if (!strcmp(interface, "wp_viewporter")) {
+    state.viewporter = wl_registry_bind(registry, name, &wp_viewporter_interface, 1);
+  } else if (!strcmp(interface, "wp_fractional_scale_manager_v1")) {
+    state.scaleManager = wl_registry_bind(registry, name, &wp_fractional_scale_manager_v1_interface, 1);
   }
 }
 
@@ -491,11 +506,22 @@ static const struct xdg_surface_listener xdg_surface_listener = {
 
 // xdg_toplevel
 
+static void resize() {
+  if (state.viewport) {
+    wl_fixed_t sw = wl_fixed_from_double(state.width * state.density);
+    wl_fixed_t sh = wl_fixed_from_double(state.height * state.density);
+    wp_viewport_set_source(state.viewport, 0, 0, sw, sh);
+    wp_viewport_set_destination(state.viewport, (int32_t) state.width, (int32_t) state.height);
+  }
+
+  state.callback(&(os_event) { .type = OS_EVENT_RESIZE, .width = state.width, .height = state.height });
+}
+
 static void xdg_toplevel_configure(void* data, struct xdg_toplevel* window, int32_t width, int32_t height, struct wl_array* states) {
   if (width > 0 && height > 0 && (state.width != width || state.height != height)) {
     state.width = width;
     state.height = height;
-    state.callback(&(os_event) { .type = OS_EVENT_RESIZE, .width = width, .height = height });
+    resize();
   }
 
   bool fullscreen = false;
@@ -509,6 +535,8 @@ static void xdg_toplevel_configure(void* data, struct xdg_toplevel* window, int3
       default: break;
     }
   }
+
+  state.fullscreen = fullscreen;
 
   if (visible != state.visible) {
     state.visible = visible;
@@ -533,6 +561,23 @@ static const struct xdg_toplevel_listener xdg_toplevel_listener = {
   .close = xdg_toplevel_close,
   .configure_bounds = xdg_toplevel_configure_bounds,
   .wm_capabilities = xdg_toplevel_wm_capabilities
+};
+
+// wp_fractional_scale_v1
+
+static void wp_fractional_scale_v1_preferred_scale(void* data, struct wp_fractional_scale_v1* scaler, uint32_t scale) {
+  if (!state.viewporter) return;
+
+  if (!state.viewport) {
+    state.viewport = wp_viewporter_get_viewport(state.viewporter, state.surface);
+  }
+
+  state.density = scale / 120.;
+  resize();
+}
+
+static const struct wp_fractional_scale_v1_listener wp_fractional_scale_v1_listener = {
+  .preferred_scale = wp_fractional_scale_v1_preferred_scale
 };
 
 bool os_window_open(const os_window_config* config) {
@@ -626,8 +671,16 @@ bool os_window_open(const os_window_config* config) {
   } else {
     xdg_toplevel_set_min_size(state.window, config->width, config->height);
     xdg_toplevel_set_max_size(state.window, config->width, config->height);
+    state.width = config->width;
+    state.height = config->height;
   }
 
+  if (state.scaleManager) {
+    state.scaler = wp_fractional_scale_manager_v1_get_fractional_scale(state.scaleManager, state.surface);
+    wp_fractional_scale_v1_add_listener(state.scaler, &wp_fractional_scale_v1_listener, NULL);
+  }
+
+  state.density = 1.f;
   state.visible = true;
 
   wl_surface_commit(state.surface);
@@ -676,7 +729,7 @@ void os_window_get_size(uint32_t* width, uint32_t* height) {
 }
 
 float os_window_get_pixel_density(void) {
-  return 1.f;
+  return state.density;
 }
 
 void os_window_message_box(const char* message) {
