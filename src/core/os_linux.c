@@ -37,8 +37,34 @@ static int (*wl_display_prepare_read)(struct wl_display*);
 #include "wayland/xdg-shell.h"
 #include <wayland-client-protocol.h>
 
+#include <xkbcommon/xkbcommon.h>
+#include <xkbcommon/xkbcommon-compose.h>
+#include <linux/input.h>
+
+static struct {
+  uint32_t (*keysym_to_utf32)(xkb_keysym_t keysym);
+  struct xkb_context* (*context_new)(enum xkb_context_flags flags);
+  void (*context_unref)(struct xkb_context* context);
+  struct xkb_keymap* (*keymap_new_from_buffer)(struct xkb_context* context, const char* buffer, size_t length, enum xkb_keymap_format, enum xkb_keymap_compile_flags flags);
+  void (*keymap_unref)(struct xkb_keymap* keymap);
+  struct xkb_state* (*state_new)(struct xkb_keymap* keymap);
+  void (*state_unref)(struct xkb_state* state);
+  void (*state_update_mask)(struct xkb_state* state, xkb_mod_mask_t depressed, xkb_mod_mask_t latched, xkb_mod_mask_t locked, xkb_layout_index_t depressedLayout, xkb_layout_index_t latched_layout, xkb_layout_index_t lockedLayout);
+  uint32_t (*state_key_get_utf32)(struct xkb_state* state, xkb_keycode_t key);
+  uint32_t (*state_key_get_one_sym)(struct xkb_state* state, xkb_keycode_t key);
+  struct xkb_compose_table* (*compose_table_new_from_locale)(struct xkb_context* context, const char* locale, enum xkb_compose_compile_flags flags);
+  void (*compose_table_unref)(struct xkb_compose_table* table);
+  struct xkb_compose_state* (*compose_state_new)(struct xkb_compose_table* table, enum xkb_compose_state_flags flags);
+  void (*compose_state_unref)(struct xkb_compose_state* state);
+  enum xkb_compose_feed_result (*compose_state_feed)(struct xkb_compose_state* state, xkb_keysym_t keysym);
+  void (*compose_state_reset)(struct xkb_compose_state* state);
+  enum xkb_compose_status (*compose_state_get_status)(struct xkb_compose_state* state);
+  xkb_keysym_t (*compose_state_get_one_sym)(struct xkb_compose_state* state);
+} xkb;
+
 static struct {
   void* wayland;
+  void* xkbcommon;
   struct wl_display* display;
   struct wl_registry* registry;
   struct wl_compositor* compositor;
@@ -50,11 +76,18 @@ static struct {
   struct wl_pointer* pointer;
   struct wl_surface* pointerSurface;
   struct wl_keyboard* keyboard;
+  struct xkb_context* xkb;
+  struct xkb_keymap* keymap;
+  struct xkb_state* keystate;
+  struct xkb_compose_table* composeTable;
+  struct xkb_compose_state* compose;
   fn_event* callback;
   uint32_t width;
   uint32_t height;
   bool fullscreen;
   bool visible;
+  bool hovered;
+  bool focused;
   double mouseX;
   double mouseY;
 } state;
@@ -68,6 +101,11 @@ void os_destroy(void) {
 #ifdef LOVR_USE_GLFW
   glfwTerminate();
 #else
+  if (state.compose) xkb.compose_state_unref(state.compose);
+  if (state.composeTable) xkb.compose_table_unref(state.composeTable);
+  if (state.keystate) xkb.state_unref(state.keystate);
+  if (state.keymap) xkb.keymap_unref(state.keymap);
+  if (state.xkb) xkb.context_unref(state.xkb);
   if (state.keyboard) wl_keyboard_release(state.keyboard);
   if (state.pointer) wl_pointer_release(state.pointer);
   if (state.seat) wl_seat_destroy(state.seat);
@@ -78,6 +116,7 @@ void os_destroy(void) {
   if (state.compositor) wl_compositor_release(state.compositor);
   if (state.registry) wl_registry_destroy(state.registry);
   if (state.display) wl_display_disconnect(state.display);
+  if (state.xkbcommon) dlclose(state.xkbcommon);
   if (state.wayland) dlclose(state.wayland);
   memset(&state, 0, sizeof(state));
 #endif
@@ -176,6 +215,7 @@ static const struct xdg_wm_base_listener xdg_wm_base_listener = {
 
 static void wl_pointer_enter(void* data, struct wl_pointer* pointer, uint32_t serial, struct wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
   if (surface == state.surface) {
+    state.hovered = true;
     state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = true });
   }
   state.pointerSurface = surface;
@@ -183,7 +223,8 @@ static void wl_pointer_enter(void* data, struct wl_pointer* pointer, uint32_t se
 
 static void wl_pointer_leave(void* data, struct wl_pointer* pointer, uint32_t serial, struct wl_surface* surface) {
   if (state.pointerSurface == state.surface) {
-    state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = true });
+    state.hovered = false;
+    state.callback(&(os_event) { .type = OS_EVENT_HOVER, .hovered = false });
   }
   state.pointerSurface = NULL;
 }
@@ -221,8 +262,169 @@ static struct wl_pointer_listener wl_pointer_listener = {
 
 // wl_keyboard
 
-static struct wl_keyboard_listener wl_keyboard_listener = {
+static void wl_keyboard_keymap(void* ctx, struct wl_keyboard* keyboard, uint32_t format, int32_t fd, uint32_t size) {
+  if (format != WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1) return;
 
+  char* data = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+  if (data == MAP_FAILED) return;
+
+  xkb.keymap_unref(state.keymap);
+  xkb.state_unref(state.keystate);
+
+  state.keymap = xkb.keymap_new_from_buffer(state.xkb, data, size, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+  state.keystate = xkb.state_new(state.keymap);
+  munmap(data, size);
+  close(fd);
+}
+
+static void wl_keyboard_enter(void* data, struct wl_keyboard* keyboard, uint32_t serial, struct wl_surface* surface, struct wl_array* keys) {
+  if (surface == state.surface && !state.focused) {
+    state.focused = true;
+    state.callback(&(os_event) { .type = OS_EVENT_FOCUS, .focused = true });
+  }
+}
+
+static void wl_keyboard_leave(void* data, struct wl_keyboard* keyboard, uint32_t serial, struct wl_surface* surface) {
+  if (surface == state.surface && state.focused) {
+    state.focused = false;
+    state.callback(&(os_event) { .type = OS_EVENT_FOCUS, .focused = false });
+    xkb.compose_state_reset(state.compose);
+  }
+}
+
+static void wl_keyboard_key(void* data, struct wl_keyboard* keyboard, uint32_t serial, uint32_t time, uint32_t scancode, uint32_t keyState) {
+  os_key key;
+  switch (scancode) {
+    case KEY_ESC: key = OS_KEY_ESCAPE; break;
+    case KEY_1: key = OS_KEY_1; break;
+    case KEY_2: key = OS_KEY_2; break;
+    case KEY_3: key = OS_KEY_3; break;
+    case KEY_4: key = OS_KEY_4; break;
+    case KEY_5: key = OS_KEY_5; break;
+    case KEY_6: key = OS_KEY_6; break;
+    case KEY_7: key = OS_KEY_7; break;
+    case KEY_8: key = OS_KEY_8; break;
+    case KEY_9: key = OS_KEY_9; break;
+    case KEY_0: key = OS_KEY_0; break;
+    case KEY_MINUS: key = OS_KEY_MINUS; break;
+    case KEY_EQUAL: key = OS_KEY_EQUALS; break;
+    case KEY_BACKSPACE: key = OS_KEY_BACKSPACE; break;
+    case KEY_TAB: key = OS_KEY_TAB; break;
+    case KEY_Q: key = OS_KEY_Q; break;
+    case KEY_W: key = OS_KEY_W; break;
+    case KEY_E: key = OS_KEY_E; break;
+    case KEY_R: key = OS_KEY_R; break;
+    case KEY_T: key = OS_KEY_T; break;
+    case KEY_Y: key = OS_KEY_Y; break;
+    case KEY_U: key = OS_KEY_U; break;
+    case KEY_I: key = OS_KEY_I; break;
+    case KEY_O: key = OS_KEY_O; break;
+    case KEY_P: key = OS_KEY_P; break;
+    case KEY_LEFTBRACE: key = OS_KEY_LEFT_BRACKET; break;
+    case KEY_RIGHTBRACE: key = OS_KEY_RIGHT_BRACKET; break;
+    case KEY_ENTER: key = OS_KEY_ENTER; break;
+    case KEY_LEFTCTRL: key = OS_KEY_LEFT_CONTROL; break;
+    case KEY_A: key = OS_KEY_A; break;
+    case KEY_S: key = OS_KEY_S; break;
+    case KEY_D: key = OS_KEY_D; break;
+    case KEY_F: key = OS_KEY_F; break;
+    case KEY_G: key = OS_KEY_G; break;
+    case KEY_H: key = OS_KEY_H; break;
+    case KEY_J: key = OS_KEY_J; break;
+    case KEY_K: key = OS_KEY_K; break;
+    case KEY_L: key = OS_KEY_L; break;
+    case KEY_SEMICOLON: key = OS_KEY_SEMICOLON; break;
+    case KEY_APOSTROPHE: key = OS_KEY_APOSTROPHE; break;
+    case KEY_GRAVE: key = OS_KEY_BACKTICK; break;
+    case KEY_LEFTSHIFT: key = OS_KEY_LEFT_SHIFT; break;
+    case KEY_BACKSLASH: key = OS_KEY_BACKSLASH; break;
+    case KEY_Z: key = OS_KEY_Z; break;
+    case KEY_X: key = OS_KEY_X; break;
+    case KEY_C: key = OS_KEY_C; break;
+    case KEY_V: key = OS_KEY_V; break;
+    case KEY_B: key = OS_KEY_B; break;
+    case KEY_N: key = OS_KEY_N; break;
+    case KEY_M: key = OS_KEY_M; break;
+    case KEY_COMMA: key = OS_KEY_COMMA; break;
+    case KEY_DOT: key = OS_KEY_PERIOD; break;
+    case KEY_SLASH: key = OS_KEY_SLASH; break;
+    case KEY_RIGHTSHIFT: key = OS_KEY_RIGHT_SHIFT; break;
+    case KEY_LEFTALT: key = OS_KEY_LEFT_ALT; break;
+    case KEY_SPACE: key = OS_KEY_SPACE; break;
+    case KEY_CAPSLOCK: key = OS_KEY_CAPS_LOCK; break;
+    case KEY_F1: key = OS_KEY_F1; break;
+    case KEY_F2: key = OS_KEY_F2; break;
+    case KEY_F3: key = OS_KEY_F3; break;
+    case KEY_F4: key = OS_KEY_F4; break;
+    case KEY_F5: key = OS_KEY_F5; break;
+    case KEY_F6: key = OS_KEY_F6; break;
+    case KEY_F7: key = OS_KEY_F7; break;
+    case KEY_F8: key = OS_KEY_F8; break;
+    case KEY_F9: key = OS_KEY_F9; break;
+    case KEY_F10: key = OS_KEY_F10; break;
+    case KEY_NUMLOCK: key = OS_KEY_NUM_LOCK; break;
+    case KEY_SCROLLLOCK: key = OS_KEY_SCROLL_LOCK; break;
+    case KEY_F11: key = OS_KEY_F11; break;
+    case KEY_F12: key = OS_KEY_F12; break;
+    case KEY_RIGHTCTRL: key = OS_KEY_RIGHT_CONTROL; break;
+    case KEY_RIGHTALT: key = OS_KEY_RIGHT_ALT; break;
+    case KEY_HOME: key = OS_KEY_HOME; break;
+    case KEY_UP: key = OS_KEY_UP; break;
+    case KEY_PAGEUP: key = OS_KEY_PAGE_UP; break;
+    case KEY_LEFT: key = OS_KEY_LEFT; break;
+    case KEY_RIGHT: key = OS_KEY_RIGHT; break;
+    case KEY_END: key = OS_KEY_END; break;
+    case KEY_DOWN: key = OS_KEY_DOWN; break;
+    case KEY_PAGEDOWN: key = OS_KEY_PAGE_DOWN; break;
+    case KEY_INSERT: key = OS_KEY_INSERT; break;
+    case KEY_DELETE: key = OS_KEY_DELETE; break;
+    case KEY_LEFTMETA: key = OS_KEY_LEFT_OS; break;
+    case KEY_RIGHTMETA: key = OS_KEY_RIGHT_OS; break;
+    default: key = OS_KEY_COUNT; break;
+  }
+
+  if (key < OS_KEY_COUNT) {
+    state.callback(&(os_event) {
+      .type = keyState == WL_KEYBOARD_KEY_STATE_RELEASED ? OS_EVENT_KEY_UP : OS_EVENT_KEY_DOWN,
+      .key = key,
+      .scancode = scancode,
+      .repeat = keyState == WL_KEYBOARD_KEY_STATE_REPEATED
+    });
+  }
+
+  if (keyState != WL_KEYBOARD_KEY_STATE_RELEASED) {
+    xkb.compose_state_feed(state.compose, xkb.state_key_get_one_sym(state.keystate, scancode + 8));
+
+    uint32_t codepoint = 0;
+    switch (xkb.compose_state_get_status(state.compose)) {
+      case XKB_COMPOSE_NOTHING: codepoint = xkb.state_key_get_utf32(state.keystate, scancode + 8); break;
+      case XKB_COMPOSE_COMPOSED: codepoint = xkb.keysym_to_utf32(xkb.compose_state_get_one_sym(state.compose)); break;
+      case XKB_COMPOSE_COMPOSING: break;
+      case XKB_COMPOSE_CANCELLED: break;
+      default: break;
+    }
+
+    if (codepoint) {
+      state.callback(&(os_event) { .type = OS_EVENT_TEXT, .codepoint = codepoint });
+    }
+  }
+}
+
+static void wl_keyboard_modifiers(void* data, struct wl_keyboard* keyboard, uint32_t serial, uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group) {
+  xkb.state_update_mask(state.keystate, depressed, latched, locked, 0, 0, group);
+}
+
+static void wl_keyboard_repeat_info(void* data, struct wl_keyboard* keyboard, int32_t rate, int32_t delay) {
+  //
+}
+
+static struct wl_keyboard_listener wl_keyboard_listener = {
+  .keymap = wl_keyboard_keymap,
+  .enter = wl_keyboard_enter,
+  .leave = wl_keyboard_leave,
+  .key = wl_keyboard_key,
+  .modifiers = wl_keyboard_modifiers,
+  .repeat_info = wl_keyboard_repeat_info
 };
 
 // wl_seat
@@ -238,7 +440,7 @@ static void wl_seat_capabilities(void* data, struct wl_seat* seat, enum wl_seat_
 
   if ((capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && !state.keyboard) {
     state.keyboard = wl_seat_get_keyboard(seat);
-    //wl_keyboard_add_listener(state.keyboard, &wl_keyboard_listener, NULL);
+    wl_keyboard_add_listener(state.keyboard, &wl_keyboard_listener, NULL);
   } else if ((~capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && state.keyboard) {
     wl_keyboard_release(state.keyboard);
     state.keyboard = NULL;
@@ -358,6 +560,42 @@ bool os_window_open(const os_window_config* config) {
     wl_display_prepare_read = dlsym(library, "wl_display_prepare_read");
   }
 
+  if (!state.xkbcommon) {
+    void* library = dlopen("libxkbcommon.so", RTLD_NOW | RTLD_LOCAL);
+    if (!library) return false;
+    state.xkbcommon = library;
+
+    xkb.keysym_to_utf32 = dlsym(library, "xkb_keysym_to_utf32");
+    xkb.context_new = dlsym(library, "xkb_context_new");
+    xkb.context_unref = dlsym(library, "xkb_context_unref");
+    xkb.keymap_new_from_buffer = dlsym(library, "xkb_keymap_new_from_buffer");
+    xkb.keymap_unref = dlsym(library, "xkb_keymap_unref");
+    xkb.state_new = dlsym(library, "xkb_state_new");
+    xkb.state_unref = dlsym(library, "xkb_state_unref");
+    xkb.state_update_mask = dlsym(library, "xkb_state_update_mask");
+    xkb.state_key_get_utf32 = dlsym(library, "xkb_state_key_get_utf32");
+    xkb.state_key_get_one_sym = dlsym(library, "xkb_state_key_get_one_sym");
+    xkb.compose_table_new_from_locale = dlsym(library, "xkb_compose_table_new_from_locale");
+    xkb.compose_table_unref = dlsym(library, "xkb_compose_table_unref");
+    xkb.compose_state_new = dlsym(library, "xkb_compose_state_new");
+    xkb.compose_state_unref = dlsym(library, "xkb_compose_state_unref");
+    xkb.compose_state_feed = dlsym(library, "xkb_compose_state_feed");
+    xkb.compose_state_reset = dlsym(library, "xkb_compose_state_reset");
+    xkb.compose_state_get_status = dlsym(library, "xkb_compose_state_get_status");
+    xkb.compose_state_get_one_sym = dlsym(library, "xkb_compose_state_get_one_sym");
+  }
+
+  state.xkb = xkb.context_new(XKB_CONTEXT_NO_DEFAULT_INCLUDES);
+  if (!state.xkb) return false;
+
+  const char* locale = getenv("LC_ALL");
+  if (!locale || !*locale) locale = getenv("LC_CTYPE");
+  if (!locale || !*locale) locale = getenv("LANG");
+  if (!locale || !*locale) locale = "C";
+
+  state.composeTable = xkb.compose_table_new_from_locale(state.xkb, locale, XKB_COMPOSE_COMPILE_NO_FLAGS);
+  state.compose = xkb.compose_state_new(state.composeTable, XKB_COMPOSE_STATE_NO_FLAGS);
+
   state.display = wl_display_connect(NULL);
   if (!state.display) return false;
 
@@ -407,11 +645,11 @@ bool os_window_is_visible(void) {
 }
 
 bool os_window_is_hovered(void) {
-  return false;
+  return state.hovered;
 }
 
 bool os_window_is_focused(void) {
-  return false;
+  return state.focused;
 }
 
 bool os_window_is_fullscreen(void) {
