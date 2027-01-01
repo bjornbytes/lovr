@@ -42,7 +42,6 @@ static int (*wl_display_prepare_read)(struct wl_display*);
 #include "wayland/relative-pointer-unstable-v1.h"
 #include "wayland/cursor-shape-v1.h"
 #include "wayland/xdg-decoration-unstable-v1.h"
-#include <wayland-client-protocol.h>
 
 #include <xkbcommon/xkbcommon.h>
 #include <xkbcommon/xkbcommon-compose.h>
