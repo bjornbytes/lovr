@@ -1452,7 +1452,7 @@ void lovrHeadsetStop(void) {
 
   for (size_t i = 0; i < MAX_DEVICES; i++) {
     if (state.spaces[i]) {
-      xrDestroySpace(state.spaces[i]);
+      if (i != DEVICE_FLOOR) xrDestroySpace(state.spaces[i]);
       state.spaces[i] = XR_NULL_HANDLE;
     }
   }
