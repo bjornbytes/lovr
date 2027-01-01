@@ -6934,15 +6934,6 @@ void lovrPassDestroy(void* ref) {
 }
 
 void lovrPassReset(Pass* pass) {
-  // Free unused allocators, now that their memory is unused
-  while (pass->allocator->next) {
-    Allocator* allocator = pass->allocator->next;
-    pass->allocator->next = allocator->next;
-    lovrFree(allocator->memory);
-    lovrFree(allocator);
-  }
-
-  pass->allocator->cursor = 0;
 
   // Chain all of the full buffers onto the end of the freelist, since they are now unreferenced
   if (pass->buffers.current && pass->buffers.current->next) {
@@ -6986,6 +6977,16 @@ void lovrPassReset(Pass* pass) {
       }
     }
   }
+
+  // Free unused allocators, now that their memory is unused
+  while (pass->allocator->next) {
+    Allocator* allocator = pass->allocator->next;
+    pass->allocator->next = allocator->next;
+    lovrFree(allocator->memory);
+    lovrFree(allocator);
+  }
+
+  pass->allocator->cursor = 0;
 
   pass->access[ACCESS_RENDER] = NULL;
   pass->access[ACCESS_COMPUTE] = NULL;
