@@ -226,4 +226,7 @@ uintptr_t os_get_ca_metal_layer(void);
 uintptr_t os_get_xcb_connection(void);
 uintptr_t os_get_xcb_window(void);
 
+uintptr_t os_get_wl_display(void);
+uintptr_t os_get_wl_surface(void);
+
 void os_set_emscripten_loop(bool (*loop)(void*), void* arg);

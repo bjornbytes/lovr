@@ -1811,9 +1811,10 @@ void lovrHeadsetGetDisplayDimensions(uint32_t* width, uint32_t* height) {
     *width = state.renderWidth;
     *height = state.renderHeight;
   } else {
+    float density = lovrSystemGetWindowDensity();
     lovrSystemGetWindowSize(width, height);
-    *width *= state.config.supersample;
-    *height *= state.config.supersample;
+    *width *= density * state.config.supersample;
+    *height *= density * state.config.supersample;
   }
 }
 
