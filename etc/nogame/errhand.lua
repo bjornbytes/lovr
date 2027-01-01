@@ -540,6 +540,7 @@ function lovr.errhand(message)
       elseif name == 'wheelmoved' and not mounted then
         local dy = b
         local mx, my = lovr.system.getMousePosition()
+        mx, my = mx * lovr.system.getWindowDensity(), my * lovr.system.getWindowDensity()
         if inside(mx, my, layout.source) then
           scrollSource(sourceScroll - textSize * dy)
           dirty = true
@@ -549,7 +550,7 @@ function lovr.errhand(message)
           dirty = true
         end
       elseif name == 'mousepressed' and c == 1 and not mounted then
-        local x, y = a, b
+        local x, y = a * lovr.system.getWindowDensity(), b * lovr.system.getWindowDensity()
         if inside(x, y, layout.stack) then
           local row = 1 + math.floor((y - padding - layout.stack.y) / textSize)
           if row >= 1 and row <= #stack then

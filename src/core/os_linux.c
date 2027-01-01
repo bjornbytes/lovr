@@ -885,9 +885,6 @@ static const struct xdg_surface_listener xdg_surface_listener = {
 
 static void resize() {
   if (state.viewport) {
-    wl_fixed_t sw = wl_fixed_from_double(state.width * state.density);
-    wl_fixed_t sh = wl_fixed_from_double(state.height * state.density);
-    wp_viewport_set_source(state.viewport, 0, 0, sw, sh);
     wp_viewport_set_destination(state.viewport, (int32_t) state.width, (int32_t) state.height);
   }
 
