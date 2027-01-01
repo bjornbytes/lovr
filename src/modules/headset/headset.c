@@ -736,10 +736,6 @@ bool lovrHeadsetConnect(void) {
 
   lovrAssertGoto(fail, state.viewConfiguration, "No supported view configuration available");
 
-  if (!updateViewSize()) {
-    goto fail;
-  }
-
   // Blend Modes
 
   XRG(xrEnumerateEnvironmentBlendModes(state.instance, state.system, state.viewConfiguration, 0, &state.blendModeCount, NULL), "xrEnumerateEnvironmentBlendModes", fail);
@@ -1279,6 +1275,10 @@ bool lovrHeadsetStart(void) {
 
     if (!features.foveation) {
       state.extensions.foveation = false;
+    }
+
+    if (!updateViewSize()) {
+      goto stop;
     }
 
     if (!createSwapchains()) {
