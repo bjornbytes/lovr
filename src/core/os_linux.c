@@ -41,6 +41,7 @@ static int (*wl_display_prepare_read)(struct wl_display*);
 #include "wayland/pointer-constraints-unstable-v1.h"
 #include "wayland/relative-pointer-unstable-v1.h"
 #include "wayland/cursor-shape-v1.h"
+#include "wayland/xdg-decoration-unstable-v1.h"
 #include <wayland-client-protocol.h>
 
 #include <xkbcommon/xkbcommon.h>
@@ -80,6 +81,8 @@ static struct {
   struct xdg_toplevel* window;
   struct wp_viewporter* viewporter;
   struct wp_viewport* viewport;
+  struct zxdg_decoration_manager_v1* decorationManager;
+  struct zxdg_toplevel_decoration_v1* decoration;
   struct wp_fractional_scale_manager_v1* scaleManager;
   struct wp_fractional_scale_v1* scaler;
   struct wp_cursor_shape_manager_v1* cursorShapeManager;
@@ -151,6 +154,8 @@ void os_destroy(void) {
   if (state.cursorShapeManager) wp_cursor_shape_manager_v1_destroy(state.cursorShapeManager);
   if (state.scaler) wp_fractional_scale_v1_destroy(state.scaler);
   if (state.scaleManager) wp_fractional_scale_manager_v1_destroy(state.scaleManager);
+  if (state.decoration) zxdg_toplevel_decoration_v1_destroy(state.decoration);
+  if (state.decorationManager) zxdg_decoration_manager_v1_destroy(state.decorationManager);
   if (state.viewport) wp_viewport_destroy(state.viewport);
   if (state.viewporter) wp_viewporter_destroy(state.viewporter);
   if (state.window) xdg_toplevel_destroy(state.window);
@@ -859,6 +864,8 @@ static void wl_registry_global(void* data, struct wl_registry* registry, uint32_
     state.relativePointerManager = wl_registry_bind(registry, name, &zwp_relative_pointer_manager_v1_interface, 1);
   } else if (!strcmp(interface, "wp_cursor_shape_manager_v1")) {
     state.cursorShapeManager = wl_registry_bind(registry, name, &wp_cursor_shape_manager_v1_interface, 1);
+  } else if (!strcmp(interface, "zxdg_decoration_manager_v1")) {
+    state.decorationManager = wl_registry_bind(registry, name, &zxdg_decoration_manager_v1_interface, 1);
   }
 }
 
@@ -1038,6 +1045,11 @@ bool os_window_open(const os_window_config* config) {
   xdg_toplevel_add_listener(state.window, &xdg_toplevel_listener, NULL);
   xdg_toplevel_set_app_id(state.window, "lovr");
   xdg_toplevel_set_title(state.window, config->title);
+
+  if (state.decorationManager) {
+    state.decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(state.decorationManager, state.window);
+    zxdg_toplevel_decoration_v1_set_mode(state.decoration, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+  }
 
   if (config->fullscreen) {
     xdg_toplevel_set_fullscreen(state.window, NULL);
