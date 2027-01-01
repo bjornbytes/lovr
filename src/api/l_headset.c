@@ -977,7 +977,7 @@ static int l_lovrHeadsetSubmit(lua_State* L) {
 }
 
 static int l_lovrHeadsetSetPosition(lua_State* L) {
-  Device device = luax_checkenum(L, 1, Device, NULL);
+  Device device = luax_optdevice(L, 1);
   float position[3], orientation[4];
   lovrHeadsetGetPose(device, position, orientation);
   luax_readvec3(L, 2, position, NULL);
@@ -986,7 +986,7 @@ static int l_lovrHeadsetSetPosition(lua_State* L) {
 }
 
 static int l_lovrHeadsetSetOrientation(lua_State* L) {
-  Device device = luax_checkenum(L, 1, Device, NULL);
+  Device device = luax_optdevice(L, 1);
   float position[3], orientation[4];
   lovrHeadsetGetPose(device, position, orientation);
   luax_readquat(L, 2, orientation, NULL);
@@ -995,7 +995,7 @@ static int l_lovrHeadsetSetOrientation(lua_State* L) {
 }
 
 static int l_lovrHeadsetSetPose(lua_State* L) {
-  Device device = luax_checkenum(L, 1, Device, NULL);
+  Device device = luax_optdevice(L, 1);
   int index = 2;
   float position[3], orientation[4];
   index = luax_readvec3(L, index, position, NULL);
@@ -1005,7 +1005,7 @@ static int l_lovrHeadsetSetPose(lua_State* L) {
 }
 
 static int l_lovrHeadsetSetButton(lua_State* L) {
-  Device device = luax_checkenum(L, 1, Device, NULL);
+  Device device = luax_optdevice(L, 1);
   DeviceButton button = luax_checkenum(L, 2, DeviceButton, NULL);
   bool down = lua_toboolean(L, 3);
   lovrHeadsetSetButton(device, button, down);
