@@ -11,6 +11,7 @@
 #include "os_glfw.h"
 #else
 #include <dlfcn.h>
+#include <errno.h>
 
 #define MIN(x, y) (x < y ? x : y)
 
@@ -87,6 +88,10 @@ static struct {
   struct zwp_pointer_constraints_v1* constrainer;
   struct zwp_relative_pointer_v1* relativePointer;
   struct zwp_locked_pointer_v1* lockedPointer;
+  struct wl_data_device_manager* dataDeviceManager;
+  struct wl_data_device* dataDevice;
+  struct wl_data_source* dataSource;
+  struct wl_data_offer* selectionOffer;
   struct wl_seat* seat;
   struct wl_pointer* pointer;
   struct wl_surface* pointerSurface;
@@ -96,6 +101,8 @@ static struct {
   struct xkb_state* keystate;
   struct xkb_compose_table* composeTable;
   struct xkb_compose_state* compose;
+  uint32_t pointerEnterSerial;
+  uint32_t keyboardEnterSerial;
   fn_event* callback;
   uint32_t width;
   uint32_t height;
@@ -108,8 +115,8 @@ static struct {
   double mouseY;
   double relativeMouseX;
   double relativeMouseY;
-  uint32_t pointerEnterSerial;
   os_mouse_mode mouseMode;
+  char* clipboard;
 } state;
 #endif
 
@@ -121,6 +128,7 @@ void os_destroy(void) {
 #ifdef LOVR_USE_GLFW
   glfwTerminate();
 #else
+  free(state.clipboard);
   if (state.compose) xkb.compose_state_unref(state.compose);
   if (state.composeTable) xkb.compose_table_unref(state.composeTable);
   if (state.keystate) xkb.state_unref(state.keystate);
@@ -129,6 +137,9 @@ void os_destroy(void) {
   if (state.keyboard) wl_keyboard_release(state.keyboard);
   if (state.pointer) wl_pointer_release(state.pointer);
   if (state.seat) wl_seat_destroy(state.seat);
+  if (state.dataSource) wl_data_source_destroy(state.dataSource);
+  if (state.dataDevice) wl_data_device_release(state.dataDevice);
+  if (state.dataDeviceManager) wl_data_device_manager_destroy(state.dataDeviceManager);
   if (state.lockedPointer) zwp_locked_pointer_v1_destroy(state.lockedPointer);
   if (state.relativePointer) zwp_relative_pointer_v1_destroy(state.relativePointer);
   if (state.constrainer) zwp_pointer_constraints_v1_destroy(state.constrainer);
@@ -201,12 +212,205 @@ void os_thread_set_name(const char* name) {
 }
 
 #ifndef LOVR_USE_GLFW
+
+// wl_data_source
+
+static void wl_data_source_target(void* data, struct wl_data_source* source, const char* mime) {
+  //
+}
+
+static void wl_data_source_send(void* ctx, struct wl_data_source* source, const char* mime, int32_t fd) {
+  if (source != state.dataSource || !state.clipboard || strcmp(mime, "text/plain")) {
+    close(fd);
+    return;
+  }
+
+  char* data = state.clipboard;
+  size_t length = strlen(data);
+
+  while (length > 0) {
+    ssize_t result = write(fd, data, length);
+
+    if (result == -1) {
+      break;
+    }
+
+    data += result;
+    length -= result;
+  }
+
+  close(fd);
+}
+
+static void wl_data_source_cancelled(void* data, struct wl_data_source* source) {
+  wl_data_source_destroy(state.dataSource);
+  if (source == state.dataSource) {
+    free(state.clipboard);
+    state.clipboard = NULL;
+    state.dataSource = NULL;
+  }
+}
+
+static const struct wl_data_source_listener wl_data_source_listener = {
+  .target = wl_data_source_target,
+  .send = wl_data_source_send,
+  .cancelled = wl_data_source_cancelled
+};
+
+// wl_data_offer
+
+enum {
+  DATA_TEXT = (1 << 0),
+  DATA_FILE = (1 << 1)
+};
+
+static void wl_data_offer_offer(void* data, struct wl_data_offer* offer, const char* mime) {
+  uintptr_t flags = (uintptr_t) wl_data_offer_get_user_data(offer);
+
+  if (!strcmp(mime, "text/plain")) {
+    flags |= DATA_TEXT;
+  } else if (!strcmp(mime, "text/uri-list")) {
+    flags |= DATA_FILE;
+  } else {
+    return;
+  }
+
+  wl_data_offer_set_user_data(offer, (void*) (uintptr_t) flags);
+}
+
+static const struct wl_data_offer_listener wl_data_offer_listener = {
+  .offer = wl_data_offer_offer
+};
+
+// wl_data_device
+
+static void wl_data_device_data_offer(void* data, struct wl_data_device* device, struct wl_data_offer* offer) {
+  wl_data_offer_add_listener(offer, &wl_data_offer_listener, (void*) (uintptr_t) 0);
+}
+
+static void wl_data_device_enter(void* data, struct wl_data_device* device, uint32_t serial, struct wl_surface* surface, wl_fixed_t x, wl_fixed_t y, struct wl_data_offer* id) {
+  //
+}
+
+static void wl_data_device_leave(void* data, struct wl_data_device* device) {
+  //
+}
+
+static void wl_data_device_motion(void* data, struct wl_data_device* device, uint32_t time, wl_fixed_t x, wl_fixed_t y) {
+  //
+}
+
+static void wl_data_device_drop(void* data, struct wl_data_device* device) {
+  //
+}
+
+static void wl_data_device_selection(void* data, struct wl_data_device* device, struct wl_data_offer* offer) {
+  if (state.selectionOffer) {
+    wl_data_offer_destroy(state.selectionOffer);
+    state.selectionOffer = NULL;
+  }
+
+  if (!offer) {
+    return;
+  }
+
+  uint32_t flags = (uint32_t) (uintptr_t) wl_data_offer_get_user_data(offer);
+
+  if (flags & DATA_TEXT) {
+    state.selectionOffer = offer;
+  } else {
+    wl_data_offer_destroy(offer);
+  }
+}
+
+static const struct wl_data_device_listener wl_data_device_listener = {
+  .data_offer = wl_data_device_data_offer,
+  .enter = wl_data_device_enter,
+  .leave = wl_data_device_leave,
+  .motion = wl_data_device_motion,
+  .drop = wl_data_device_drop,
+  .selection = wl_data_device_selection
+};
+
 const char* os_get_clipboard_text(void) {
+  if (state.dataSource) {
+    return state.clipboard;
+  }
+
+  if (!state.selectionOffer) {
+    return NULL;
+  }
+
+  free(state.clipboard);
+  state.clipboard = NULL;
+
+  int fds[2];
+  if (pipe(fds) == -1) {
+    return NULL;
+  }
+
+  wl_data_offer_receive(state.selectionOffer, "text/plain", fds[1]);
+  wl_display_roundtrip(state.display);
+  close(fds[1]);
+
+  size_t length = 0;
+  size_t size = 1024;
+  char* string = malloc(size);
+  if (!string) goto fail;
+
+  for (;;) {
+    if (length + 1 >= size) {
+      size *= 2;
+      char* s = size ? realloc(string, size) : NULL;
+      if (!s) goto fail;
+      string = s;
+    }
+
+    ssize_t result = read(fds[0], string + length, size - length - 1);
+
+    if (result == 0) {
+      break;
+    } else if (result > 0) {
+      length += result;
+    } else if (errno != EINTR) {
+      goto fail;
+    }
+  }
+
+  close(fds[0]);
+
+  string[length] = '\0';
+  state.clipboard = string;
+  return state.clipboard;
+fail:
+  free(string);
+  close(fds[0]);
   return NULL;
 }
 
 void os_set_clipboard_text(const char* text) {
-  //
+  if (!state.dataDevice) return;
+
+  if (state.clipboard) {
+    free(state.clipboard);
+    state.clipboard = NULL;
+  }
+
+  if (state.dataSource) {
+    wl_data_source_destroy(state.dataSource);
+    state.dataSource = NULL;
+  }
+
+  size_t length = strlen(text);
+  state.clipboard = malloc(length + 1);
+  if (!state.clipboard) return;
+
+  memcpy(state.clipboard, text, length + 1);
+
+  state.dataSource = wl_data_device_manager_create_data_source(state.dataDeviceManager);
+  wl_data_source_add_listener(state.dataSource, &wl_data_source_listener, NULL);
+  wl_data_source_offer(state.dataSource, "text/plain");
+  wl_data_device_set_selection(state.dataDevice, state.dataSource, state.keyboardEnterSerial);
 }
 
 void os_on_event(fn_event* callback) {
@@ -395,6 +599,7 @@ static void wl_keyboard_keymap(void* ctx, struct wl_keyboard* keyboard, uint32_t
 static void wl_keyboard_enter(void* data, struct wl_keyboard* keyboard, uint32_t serial, struct wl_surface* surface, struct wl_array* keys) {
   if (surface == state.surface && !state.focused) {
     state.focused = true;
+    state.keyboardEnterSerial = serial;
     state.callback(&(os_event) { .type = OS_EVENT_FOCUS, .focused = true });
   }
 }
@@ -582,6 +787,8 @@ static void wl_registry_global(void* data, struct wl_registry* registry, uint32_
   } else if (!strcmp(interface, "wl_seat") && !state.seat) {
     state.seat = wl_registry_bind(registry, name, &wl_seat_interface, MIN(11, version));
     wl_seat_add_listener(state.seat, &wl_seat_listener, NULL);
+  } else if (!strcmp(interface, "wl_data_device_manager")) {
+    state.dataDeviceManager = wl_registry_bind(registry, name, &wl_data_device_manager_interface, MIN(2, version));
   } else if (!strcmp(interface, "wp_viewporter")) {
     state.viewporter = wl_registry_bind(registry, name, &wp_viewporter_interface, 1);
   } else if (!strcmp(interface, "wp_fractional_scale_manager_v1")) {
@@ -788,6 +995,11 @@ bool os_window_open(const os_window_config* config) {
   if (state.scaleManager) {
     state.scaler = wp_fractional_scale_manager_v1_get_fractional_scale(state.scaleManager, state.surface);
     wp_fractional_scale_v1_add_listener(state.scaler, &wp_fractional_scale_v1_listener, NULL);
+  }
+
+  if (state.dataDeviceManager && state.seat) {
+    state.dataDevice = wl_data_device_manager_get_data_device(state.dataDeviceManager, state.seat);
+    wl_data_device_add_listener(state.dataDevice, &wl_data_device_listener, NULL);
   }
 
   state.density = 1.f;
