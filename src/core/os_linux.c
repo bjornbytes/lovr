@@ -92,6 +92,7 @@ static struct {
   struct wl_data_device* dataDevice;
   struct wl_data_source* dataSource;
   struct wl_data_offer* selectionOffer;
+  struct wl_data_offer* dragOffer;
   struct wl_seat* seat;
   struct wl_pointer* pointer;
   struct wl_surface* pointerSurface;
@@ -137,6 +138,8 @@ void os_destroy(void) {
   if (state.keyboard) wl_keyboard_release(state.keyboard);
   if (state.pointer) wl_pointer_release(state.pointer);
   if (state.seat) wl_seat_destroy(state.seat);
+  if (state.dragOffer) wl_data_offer_destroy(state.dragOffer);
+  if (state.selectionOffer) wl_data_offer_destroy(state.selectionOffer);
   if (state.dataSource) wl_data_source_destroy(state.dataSource);
   if (state.dataDevice) wl_data_device_release(state.dataDevice);
   if (state.dataDeviceManager) wl_data_device_manager_destroy(state.dataDeviceManager);
@@ -264,6 +267,49 @@ enum {
   DATA_FILE = (1 << 1)
 };
 
+static char* readOffer(struct wl_data_offer* offer, const char* mime) {
+  int fds[2];
+  if (pipe(fds) == -1) {
+    return NULL;
+  }
+
+  wl_data_offer_receive(offer, mime, fds[1]);
+  wl_display_roundtrip(state.display);
+  close(fds[1]);
+
+  size_t length = 0;
+  size_t size = 1024;
+  char* string = malloc(size);
+  if (!string) goto fail;
+
+  for (;;) {
+    if (length + 1 >= size) {
+      size *= 2;
+      char* s = size ? realloc(string, size) : NULL;
+      if (!s) goto fail;
+      string = s;
+    }
+
+    ssize_t result = read(fds[0], string + length, size - length - 1);
+
+    if (result == 0) {
+      break;
+    } else if (result > 0) {
+      length += result;
+    } else if (errno != EINTR) {
+      goto fail;
+    }
+  }
+
+  close(fds[0]);
+  string[length] = '\0';
+  return string;
+fail:
+  close(fds[0]);
+  free(string);
+  return NULL;
+}
+
 static void wl_data_offer_offer(void* data, struct wl_data_offer* offer, const char* mime) {
   uintptr_t flags = (uintptr_t) wl_data_offer_get_user_data(offer);
 
@@ -278,8 +324,18 @@ static void wl_data_offer_offer(void* data, struct wl_data_offer* offer, const c
   wl_data_offer_set_user_data(offer, (void*) (uintptr_t) flags);
 }
 
+static void wl_data_offer_source_actions(void* data, struct wl_data_offer* offer, uint32_t actions) {
+  //
+}
+
+static void wl_data_offer_action(void* data, struct wl_data_offer* offer, uint32_t action) {
+  //
+}
+
 static const struct wl_data_offer_listener wl_data_offer_listener = {
-  .offer = wl_data_offer_offer
+  .offer = wl_data_offer_offer,
+  .source_actions = wl_data_offer_source_actions,
+  .action = wl_data_offer_action
 };
 
 // wl_data_device
@@ -288,20 +344,66 @@ static void wl_data_device_data_offer(void* data, struct wl_data_device* device,
   wl_data_offer_add_listener(offer, &wl_data_offer_listener, (void*) (uintptr_t) 0);
 }
 
-static void wl_data_device_enter(void* data, struct wl_data_device* device, uint32_t serial, struct wl_surface* surface, wl_fixed_t x, wl_fixed_t y, struct wl_data_offer* id) {
-  //
+static void wl_data_device_enter(void* data, struct wl_data_device* device, uint32_t serial, struct wl_surface* surface, wl_fixed_t x, wl_fixed_t y, struct wl_data_offer* offer) {
+  if (state.dragOffer) {
+    wl_data_offer_destroy(state.dragOffer);
+    state.dragOffer = NULL;
+  }
+
+  uint32_t flags = (uint32_t) (uintptr_t) wl_data_offer_get_user_data(offer);
+
+  if (flags & DATA_FILE) {
+    state.dragOffer = offer;
+    wl_data_offer_accept(offer, serial, "text/uri-list");
+  } else {
+    wl_data_offer_accept(offer, serial, NULL);
+    wl_data_offer_destroy(offer);
+  }
 }
 
 static void wl_data_device_leave(void* data, struct wl_data_device* device) {
-  //
+  if (state.dragOffer) {
+    wl_data_offer_destroy(state.dragOffer);
+    state.dragOffer = NULL;
+  }
 }
 
 static void wl_data_device_motion(void* data, struct wl_data_device* device, uint32_t time, wl_fixed_t x, wl_fixed_t y) {
   //
 }
 
-static void wl_data_device_drop(void* data, struct wl_data_device* device) {
-  //
+static void wl_data_device_drop(void* ctx, struct wl_data_device* device) {
+  if (!state.dragOffer) {
+    return;
+  }
+
+  char* string = readOffer(state.dragOffer, "text/uri-list");
+  const char* prefix = "file://";
+  char* line = string;
+
+  while (line && *line) {
+    if (line[0] == '#') {
+      char* cr = strchr(line, '\r');
+      if (!cr || cr[1] != '\n') break;
+      line = cr + 2;
+      continue;
+    }
+
+    if (!strncmp(line, prefix, strlen(prefix))) {
+      line += strlen(prefix);
+    }
+
+    char* cr = strchr(line, '\r');
+
+    if (cr) *cr = '\0';
+    state.callback(&(os_event) { .type = OS_EVENT_FILE_DROP, .path = line });
+    if (cr) *cr = '\r';
+
+    if (!cr || cr[1] != '\n') break;
+    line = cr + 2;
+  }
+
+  free(string);
 }
 
 static void wl_data_device_selection(void* data, struct wl_data_device* device, struct wl_data_offer* offer) {
@@ -342,50 +444,8 @@ const char* os_get_clipboard_text(void) {
   }
 
   free(state.clipboard);
-  state.clipboard = NULL;
-
-  int fds[2];
-  if (pipe(fds) == -1) {
-    return NULL;
-  }
-
-  wl_data_offer_receive(state.selectionOffer, "text/plain", fds[1]);
-  wl_display_roundtrip(state.display);
-  close(fds[1]);
-
-  size_t length = 0;
-  size_t size = 1024;
-  char* string = malloc(size);
-  if (!string) goto fail;
-
-  for (;;) {
-    if (length + 1 >= size) {
-      size *= 2;
-      char* s = size ? realloc(string, size) : NULL;
-      if (!s) goto fail;
-      string = s;
-    }
-
-    ssize_t result = read(fds[0], string + length, size - length - 1);
-
-    if (result == 0) {
-      break;
-    } else if (result > 0) {
-      length += result;
-    } else if (errno != EINTR) {
-      goto fail;
-    }
-  }
-
-  close(fds[0]);
-
-  string[length] = '\0';
-  state.clipboard = string;
+  state.clipboard = readOffer(state.selectionOffer, "text/plain");
   return state.clipboard;
-fail:
-  free(string);
-  close(fds[0]);
-  return NULL;
 }
 
 void os_set_clipboard_text(const char* text) {
